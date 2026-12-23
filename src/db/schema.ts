@@ -1,0 +1,97 @@
+import {
+  pgTable,
+  serial,
+  text,
+  varchar,
+  boolean,
+  integer,
+  real,
+  timestamp,
+  pgEnum,
+  jsonb,
+} from "drizzle-orm/pg-core";
+
+export const leadStatusEnum = pgEnum("lead_status", [
+  "new",
+  "drafted",
+  "contacted",
+  "replied",
+  "closed",
+  "ignored",
+]);
+
+export type IndustryKey =
+  | "kuliner"
+  | "kecantikan"
+  | "kesehatan"
+  | "edukasi"
+  | "otomotif"
+  | "barbershop"
+  | "properti"
+  | "jasa_umum";
+
+export type LayoutStyle = "modern_split" | "editorial_luxury" | "bold_visual";
+
+export interface WebsitePrototypeData {
+  themeColor: "emerald" | "blue" | "amber" | "rose" | "indigo" | "slate";
+  industryKey?: IndustryKey;
+  layoutStyle?: LayoutStyle;
+  tagline: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  aboutTitle: string;
+  aboutText: string;
+  services: Array<{
+    name: string;
+    desc: string;
+    priceHint?: string;
+  }>;
+  highlights: string[];
+  testimonials?: Array<{
+    author: string;
+    quote: string;
+  }>;
+  ctaText: string;
+  footerNote: string;
+}
+
+export const leads = pgTable("leads", {
+  id: serial("id").primaryKey(),
+  placeId: varchar("place_id", { length: 255 }).notNull().unique(),
+  businessName: varchar("business_name", { length: 255 }).notNull(),
+  category: varchar("category", { length: 150 }),
+  address: text("address"),
+  phoneRaw: varchar("phone_raw", { length: 50 }),
+  phoneWa: varchar("phone_wa", { length: 20 }),
+  isMobile: boolean("is_mobile").default(false).notNull(),
+  websiteUrl: text("website_url"),
+  rating: real("rating"),
+  reviewCount: integer("review_count").default(0).notNull(),
+  priorityScore: integer("priority_score").default(0).notNull(),
+  aiMessage: text("ai_message"),
+  prototypeSlug: varchar("prototype_slug", { length: 255 }).unique(),
+  prototypeJson: jsonb("prototype_json").$type<WebsitePrototypeData | null>(),
+  status: leadStatusEnum("status").default("new").notNull(),
+  contactedAt: timestamp("contacted_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const searchLogs = pgTable("search_logs", {
+  id: serial("id").primaryKey(),
+  keyword: varchar("keyword", { length: 150 }).notNull(),
+  location: varchar("location", { length: 150 }).notNull(),
+  totalFetched: integer("total_fetched").default(0).notNull(),
+  newInserted: integer("new_inserted").default(0).notNull(),
+  searchedAt: timestamp("searched_at").defaultNow().notNull(),
+});
+
+export const promptTemplates = pgTable("prompt_templates", {
+  id: serial("id").primaryKey(),
+  title: varchar("title", { length: 120 }).notNull(),
+  systemInstruction: text("system_instruction").notNull(),
+  isDefault: boolean("is_default").default(false).notNull(),
+});
+
+export type Lead = typeof leads.$inferSelect;
+export type NewLead = typeof leads.$inferInsert;
+export type PromptTemplate = typeof promptTemplates.$inferSelect;

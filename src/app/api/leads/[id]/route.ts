@@ -1,0 +1,69 @@
+import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { leads } from "@/db/schema";
+
+export const dynamic = "force-dynamic";
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const leadId = Number(id);
+    if (Number.isNaN(leadId)) {
+      return NextResponse.json({ error: "ID tidak valid" }, { status: 400 });
+    }
+
+    const body = (await req.json()) as {
+      status?: "new" | "drafted" | "contacted" | "replied" | "closed" | "ignored";
+      aiMessage?: string;
+      markContacted?: boolean;
+    };
+
+    const db = getDb();
+    const updatePayload: Partial<typeof leads.$inferInsert> = {};
+
+    if (body.status) updatePayload.status = body.status;
+    if (typeof body.aiMessage === "string") updatePayload.aiMessage = body.aiMessage;
+    if (body.markContacted || body.status === "contacted") {
+      updatePayload.contactedAt = new Date();
+    }
+
+    const [updated] = await db
+      .update(leads)
+      .set(updatePayload)
+      .where(eq(leads.id, leadId))
+      .returning();
+
+    if (!updated) {
+      return NextResponse.json({ error: "Prospek tidak ditemukan" }, { status: 404 });
+    }
+
+    return NextResponse.json({ lead: updated });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal update prospek";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const leadId = Number(id);
+    if (Number.isNaN(leadId)) {
+      return NextResponse.json({ error: "ID tidak valid" }, { status: 400 });
+    }
+
+    const db = getDb();
+    await db.delete(leads).where(eq(leads.id, leadId));
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal menghapus prospek";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
