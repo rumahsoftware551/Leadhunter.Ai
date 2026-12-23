@@ -30,8 +30,22 @@ import {
   Building2,
   CheckCircle2,
   AlertCircle,
+  Eye,
+  CalendarClock,
+  FileText,
+  SlidersHorizontal,
+  Settings2,
+  Plus,
+  Pencil,
+  Save,
+  Star as StarIcon,
 } from "lucide-react";
-import type { Lead, PromptTemplate } from "@/db/schema";
+import type {
+  Lead,
+  PromptTemplate,
+  WebsitePrototypeData,
+  LayoutStyle,
+} from "@/db/schema";
 
 interface SearchLog {
   id: number;
@@ -117,6 +131,46 @@ function getPriorityMeta(lead: Lead): {
   };
 }
 
+const LAYOUT_OPTIONS: Array<{ value: LayoutStyle; label: string }> = [
+  { value: "modern_split", label: "Modern Split" },
+  { value: "editorial_luxury", label: "Editorial Luxury" },
+  { value: "bold_visual", label: "Bold Visual" },
+  { value: "warm_local", label: "Warm Local" },
+];
+
+const THEME_OPTIONS: Array<{
+  value: WebsitePrototypeData["themeColor"];
+  label: string;
+  swatch: string;
+}> = [
+  { value: "emerald", label: "Emerald", swatch: "bg-emerald-500" },
+  { value: "teal", label: "Teal", swatch: "bg-teal-500" },
+  { value: "blue", label: "Blue", swatch: "bg-blue-500" },
+  { value: "amber", label: "Amber", swatch: "bg-amber-500" },
+  { value: "orange", label: "Orange", swatch: "bg-orange-500" },
+  { value: "rose", label: "Rose", swatch: "bg-rose-500" },
+  { value: "indigo", label: "Indigo", swatch: "bg-indigo-500" },
+  { value: "slate", label: "Slate", swatch: "bg-slate-800" },
+];
+
+function formatDateShort(val: Date | string | null | undefined): string {
+  if (!val) return "";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function toDateInputValue(val: Date | string | null | undefined): string {
+  if (!val) return "";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toISOString().slice(0, 10);
+}
+
 function escapeCsvCell(val: string | number | boolean | null | undefined): string {
   const str = String(val ?? "");
   if (str.includes(",") || str.includes('"') || str.includes("\n")) {
@@ -158,6 +212,42 @@ export default function DashboardClient() {
   const [generatingWebId, setGeneratingWebId] = useState<number | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [copiedMsg, setCopiedMsg] = useState(false);
+
+  // Phase 2: Bulk selection
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<Lead["status"]>("contacted");
+  const [bulkWorking, setBulkWorking] = useState(false);
+
+  // Phase 2: Notes & Follow-Up inside drawer
+  const [leadNotes, setLeadNotes] = useState("");
+  const [leadFollowUp, setLeadFollowUp] = useState("");
+  const [savingMeta, setSavingMeta] = useState(false);
+
+  // Phase 2: Quick Prototype Editor inside drawer
+  const [showProtoEditor, setShowProtoEditor] = useState(false);
+  const [savingProto, setSavingProto] = useState(false);
+  const [protoDraft, setProtoDraft] = useState<{
+    layoutStyle: LayoutStyle;
+    themeColor: WebsitePrototypeData["themeColor"];
+    heroTitle: string;
+    heroSubtitle: string;
+    openingHours: string;
+    ctaText: string;
+  }>({
+    layoutStyle: "modern_split",
+    themeColor: "emerald",
+    heroTitle: "",
+    heroSubtitle: "",
+    openingHours: "",
+    ctaText: "",
+  });
+
+  // Phase 2: Prompt Template Management Modal
+  const [showTplModal, setShowTplModal] = useState(false);
+  const [editingTplId, setEditingTplId] = useState<number | null>(null);
+  const [tplTitle, setTplTitle] = useState("");
+  const [tplInstruction, setTplInstruction] = useState("");
+  const [savingTpl, setSavingTpl] = useState(false);
 
   const activeLead = useMemo(
     () => leads.find((l) => l.id === activeLeadId) || null,
@@ -247,6 +337,16 @@ export default function DashboardClient() {
         setLeads((prev) =>
           prev.map((l) => (l.id === lead.id ? data.lead : l))
         );
+        if (activeLeadId === lead.id && data.lead?.prototypeJson) {
+          setProtoDraft({
+            layoutStyle: data.lead.prototypeJson.layoutStyle || "modern_split",
+            themeColor: data.lead.prototypeJson.themeColor || "emerald",
+            heroTitle: data.lead.prototypeJson.heroTitle || "",
+            heroSubtitle: data.lead.prototypeJson.heroSubtitle || "",
+            openingHours: data.lead.prototypeJson.openingHours || "",
+            ctaText: data.lead.prototypeJson.ctaText || "",
+          });
+        }
         showToast("ok", `Prototype website RSN untuk ${lead.businessName} siap!`);
       }
     } catch {
@@ -259,7 +359,256 @@ export default function DashboardClient() {
   function openDrawer(lead: Lead) {
     setActiveLeadId(lead.id);
     setDraftMessage(lead.aiMessage || "");
+    setLeadNotes(lead.notes || "");
+    setLeadFollowUp(toDateInputValue(lead.followUpAt));
+    setShowProtoEditor(false);
+    if (lead.prototypeJson) {
+      setProtoDraft({
+        layoutStyle: lead.prototypeJson.layoutStyle || "modern_split",
+        themeColor: lead.prototypeJson.themeColor || "emerald",
+        heroTitle: lead.prototypeJson.heroTitle || "",
+        heroSubtitle: lead.prototypeJson.heroSubtitle || "",
+        openingHours: lead.prototypeJson.openingHours || "",
+        ctaText: lead.prototypeJson.ctaText || "",
+      });
+    }
     setCopiedMsg(false);
+  }
+
+  async function handleSaveLeadMeta() {
+    if (!activeLead) return;
+    setSavingMeta(true);
+    try {
+      const res = await fetch(`/api/leads/${activeLead.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notes: leadNotes,
+          followUpAt: leadFollowUp || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data.error || "Gagal menyimpan catatan.");
+      } else if (data.lead) {
+        setLeads((prev) =>
+          prev.map((l) => (l.id === activeLead.id ? data.lead : l))
+        );
+        showToast("ok", "Catatan & jadwal follow-up disimpan.");
+      }
+    } catch {
+      showToast("err", "Gagal menyimpan catatan.");
+    } finally {
+      setSavingMeta(false);
+    }
+  }
+
+  async function handleSavePrototypeEdit() {
+    if (!activeLead || !activeLead.prototypeJson) return;
+    setSavingProto(true);
+    try {
+      const nextProto: WebsitePrototypeData = {
+        ...activeLead.prototypeJson,
+        layoutStyle: protoDraft.layoutStyle,
+        themeColor: protoDraft.themeColor,
+        heroTitle: protoDraft.heroTitle.trim() || activeLead.prototypeJson.heroTitle,
+        heroSubtitle:
+          protoDraft.heroSubtitle.trim() || activeLead.prototypeJson.heroSubtitle,
+        openingHours: protoDraft.openingHours.trim() || undefined,
+        ctaText: protoDraft.ctaText.trim() || activeLead.prototypeJson.ctaText,
+      };
+      const res = await fetch(`/api/leads/${activeLead.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prototypeJson: nextProto }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data.error || "Gagal menyimpan edit prototype.");
+      } else if (data.lead) {
+        setLeads((prev) =>
+          prev.map((l) => (l.id === activeLead.id ? data.lead : l))
+        );
+        showToast("ok", "Prototype website diperbarui.");
+        setShowProtoEditor(false);
+      }
+    } catch {
+      showToast("err", "Gagal menyimpan edit prototype.");
+    } finally {
+      setSavingProto(false);
+    }
+  }
+
+  function resetTplForm() {
+    setEditingTplId(null);
+    setTplTitle("");
+    setTplInstruction("");
+  }
+
+  function startEditTemplate(tpl: PromptTemplate) {
+    setEditingTplId(tpl.id);
+    setTplTitle(tpl.title);
+    setTplInstruction(tpl.systemInstruction);
+  }
+
+  async function handleSaveTemplate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!tplTitle.trim() || !tplInstruction.trim()) {
+      showToast("err", "Judul dan instruksi prompt wajib diisi.");
+      return;
+    }
+    setSavingTpl(true);
+    try {
+      const isEdit = editingTplId !== null;
+      const url = isEdit
+        ? `/api/templates/${editingTplId}`
+        : "/api/templates";
+      const res = await fetch(url, {
+        method: isEdit ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: tplTitle.trim(),
+          systemInstruction: tplInstruction.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data.error || "Gagal menyimpan template.");
+      } else if (data.template) {
+        if (isEdit) {
+          setTemplates((prev) =>
+            prev.map((t) => (t.id === data.template.id ? data.template : t))
+          );
+          showToast("ok", "Template diperbarui.");
+        } else {
+          setTemplates((prev) => [...prev, data.template]);
+          showToast("ok", "Template baru ditambahkan.");
+        }
+        resetTplForm();
+      }
+    } catch {
+      showToast("err", "Gagal menyimpan template.");
+    } finally {
+      setSavingTpl(false);
+    }
+  }
+
+  async function handleSetDefaultTemplate(tplId: number) {
+    try {
+      const res = await fetch(`/api/templates/${tplId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isDefault: true }),
+      });
+      if (res.ok) {
+        setTemplates((prev) =>
+          prev.map((t) => ({ ...t, isDefault: t.id === tplId }))
+        );
+        setSelectedTemplateId(tplId);
+        showToast("ok", "Template default diperbarui.");
+      }
+    } catch {
+      showToast("err", "Gagal mengubah template default.");
+    }
+  }
+
+  async function handleDeleteTemplate(tplId: number) {
+    if (!confirm("Hapus template prompt ini?")) return;
+    try {
+      const res = await fetch(`/api/templates/${tplId}`, { method: "DELETE" });
+      if (res.ok) {
+        setTemplates((prev) => {
+          const next = prev.filter((t) => t.id !== tplId);
+          if (selectedTemplateId === tplId) {
+            setSelectedTemplateId(next[0]?.id);
+          }
+          return next;
+        });
+        if (editingTplId === tplId) resetTplForm();
+        showToast("ok", "Template dihapus.");
+      }
+    } catch {
+      showToast("err", "Gagal menghapus template.");
+    }
+  }
+
+  function toggleSelectLead(id: number) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAllPage() {
+    const pageIds = paginatedLeads.map((l) => l.id);
+    const allSelected =
+      pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  }
+
+  async function handleBulkStatusApply() {
+    if (selectedIds.length === 0) return;
+    setBulkWorking(true);
+    try {
+      const results = await Promise.all(
+        selectedIds.map((id) =>
+          fetch(`/api/leads/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: bulkStatus }),
+          }).then((r) => (r.ok ? r.json() : null))
+        )
+      );
+      const updatedMap = new Map<number, Lead>();
+      results.forEach((d) => {
+        if (d?.lead) updatedMap.set(d.lead.id, d.lead);
+      });
+      setLeads((prev) => prev.map((l) => updatedMap.get(l.id) || l));
+      showToast(
+        "ok",
+        `${updatedMap.size} prospek diubah ke status ${STATUS_LABELS[bulkStatus].label}.`
+      );
+      setSelectedIds([]);
+    } catch {
+      showToast("err", "Gagal memperbarui status massal.");
+    } finally {
+      setBulkWorking(false);
+    }
+  }
+
+  async function handleBulkDelete() {
+    if (selectedIds.length === 0) return;
+    if (!confirm(`Hapus ${selectedIds.length} prospek terpilih secara permanen?`))
+      return;
+    setBulkWorking(true);
+    try {
+      await Promise.all(
+        selectedIds.map((id) =>
+          fetch(`/api/leads/${id}`, { method: "DELETE" })
+        )
+      );
+      const deletedSet = new Set(selectedIds);
+      setLeads((prev) => prev.filter((l) => !deletedSet.has(l.id)));
+      if (activeLeadId && deletedSet.has(activeLeadId)) setActiveLeadId(null);
+      showToast("ok", `${selectedIds.length} prospek berhasil dihapus.`);
+      setSelectedIds([]);
+    } catch {
+      showToast("err", "Gagal menghapus prospek massal.");
+    } finally {
+      setBulkWorking(false);
+    }
+  }
+
+  function handleExportCsvSelected() {
+    const chosen = leads.filter((l) => selectedIds.includes(l.id));
+    if (chosen.length === 0) return;
+    exportCsvRows(
+      chosen,
+      `leadhunter-rsn-terpilih-${new Date().toISOString().slice(0, 10)}.csv`
+    );
   }
 
   async function handleGenerateWa(lead: Lead) {
@@ -374,12 +723,7 @@ export default function DashboardClient() {
     setTimeout(() => setCopiedMsg(false), 2000);
   }
 
-  function handleExportCsv() {
-    if (filteredLeads.length === 0) {
-      showToast("err", "Tidak ada data prospek untuk diekspor.");
-      return;
-    }
-
+  function exportCsvRows(list: Lead[], filename: string) {
     const headers = [
       "Nama Bisnis",
       "Kategori",
@@ -391,10 +735,13 @@ export default function DashboardClient() {
       "No. HP Asli",
       "No. WA",
       "Status",
+      "Dilihat Demo",
+      "Jadwal Follow-Up",
+      "Catatan",
       "Link Prototype",
     ];
 
-    const rows = filteredLeads.map((l) => [
+    const rows = list.map((l) => [
       l.businessName,
       l.category || "",
       l.address || "",
@@ -405,6 +752,9 @@ export default function DashboardClient() {
       l.phoneRaw || "",
       l.phoneWa || "",
       STATUS_LABELS[l.status].label,
+      l.demoViews || 0,
+      formatDateShort(l.followUpAt),
+      l.notes || "",
       l.prototypeSlug ? `${window.location.origin}/demo/${l.prototypeSlug}` : "",
     ]);
 
@@ -416,10 +766,21 @@ export default function DashboardClient() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `leadhunter-rsn-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
-    showToast("ok", `${filteredLeads.length} prospek berhasil diekspor ke CSV.`);
+    showToast("ok", `${list.length} prospek berhasil diekspor ke CSV.`);
+  }
+
+  function handleExportCsv() {
+    if (filteredLeads.length === 0) {
+      showToast("err", "Tidak ada data prospek untuk diekspor.");
+      return;
+    }
+    exportCsvRows(
+      filteredLeads,
+      `leadhunter-rsn-${new Date().toISOString().slice(0, 10)}.csv`
+    );
   }
 
   const categories = useMemo(() => {
@@ -540,6 +901,13 @@ export default function DashboardClient() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setShowTplModal(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:text-white px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-600 transition"
+            >
+              <Settings2 className="w-3.5 h-3.5 text-amber-400" />
+              Template WA
+            </button>
             <button
               onClick={handleExportCsv}
               className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:text-white px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-600 transition"
@@ -931,6 +1299,57 @@ export default function DashboardClient() {
             </div>
           </div>
 
+          {/* BULK ACTION BAR */}
+          {selectedIds.length > 0 && (
+            <div className="px-4 py-2.5 bg-slate-900 text-white border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <div className="flex items-center gap-2.5">
+                <span className="font-bold text-emerald-400">
+                  {selectedIds.length} dipilih
+                </span>
+                <button
+                  onClick={() => setSelectedIds([])}
+                  className="text-slate-300 hover:text-white underline text-[11px]"
+                >
+                  Batal pilih
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={bulkStatus}
+                  onChange={(e) => setBulkStatus(e.target.value as Lead["status"])}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs focus:outline-none"
+                >
+                  {Object.entries(STATUS_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={handleBulkStatusApply}
+                  disabled={bulkWorking}
+                  className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition disabled:opacity-50"
+                >
+                  Terapkan Status
+                </button>
+                <button
+                  onClick={handleExportCsvSelected}
+                  disabled={bulkWorking}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold transition"
+                >
+                  <Download className="w-3.5 h-3.5" /> CSV
+                </button>
+                <button
+                  onClick={handleBulkDelete}
+                  disabled={bulkWorking}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white font-semibold transition disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Hapus
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* DATA VIEW: TABLE OR CARDS */}
           {loadingInit ? (
             <div className="p-6 space-y-3">
@@ -970,16 +1389,51 @@ export default function DashboardClient() {
                 return (
                   <article
                     key={lead.id}
-                    className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm hover:shadow-md hover:border-slate-300 transition flex flex-col gap-3"
+                    className={`bg-white rounded-2xl border p-4 shadow-sm hover:shadow-md transition flex flex-col gap-3 ${
+                      selectedIds.includes(lead.id)
+                        ? "border-emerald-400 ring-1 ring-emerald-200"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-slate-900 text-sm leading-snug line-clamp-2">
-                          {lead.businessName}
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-0.5 truncate">
-                          {lead.category || "Bisnis Lokal"}
-                        </p>
+                      <div className="flex items-start gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(lead.id)}
+                          onChange={() => toggleSelectLead(lead.id)}
+                          aria-label={`Pilih ${lead.businessName}`}
+                          className="mt-1 h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <h3 className="font-bold text-slate-900 text-sm leading-snug line-clamp-2">
+                            {lead.businessName}
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5 truncate">
+                            {lead.category || "Bisnis Lokal"}
+                          </p>
+                          {(lead.demoViews > 0 || lead.followUpAt) && (
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              {lead.demoViews > 0 && (
+                                <span
+                                  title={
+                                    lead.demoLastViewedAt
+                                      ? `Terakhir dilihat ${formatDateShort(lead.demoLastViewedAt)}`
+                                      : undefined
+                                  }
+                                  className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                >
+                                  <Eye className="w-2.5 h-2.5" /> {lead.demoViews}×
+                                </span>
+                              )}
+                              {lead.followUpAt && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                  <CalendarClock className="w-2.5 h-2.5" />{" "}
+                                  {formatDateShort(lead.followUpAt)}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                       <span
                         className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.cls}`}
@@ -1109,7 +1563,19 @@ export default function DashboardClient() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                    <th className="py-3 px-4 font-semibold">Bisnis & Lokasi</th>
+                    <th className="py-3 pl-4 pr-1 w-9">
+                      <input
+                        type="checkbox"
+                        checked={
+                          paginatedLeads.length > 0 &&
+                          paginatedLeads.every((l) => selectedIds.includes(l.id))
+                        }
+                        onChange={toggleSelectAllPage}
+                        aria-label="Pilih semua di halaman ini"
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-3 px-3 font-semibold">Bisnis & Lokasi</th>
                     <th className="py-3 px-3 font-semibold">Rating</th>
                     <th className="py-3 px-3 font-semibold">Website</th>
                     <th className="py-3 px-3 font-semibold">Kontak</th>
@@ -1124,9 +1590,22 @@ export default function DashboardClient() {
                     return (
                       <tr
                         key={lead.id}
-                        className="group hover:bg-slate-50/90 transition"
+                        className={`group transition ${
+                          selectedIds.includes(lead.id)
+                            ? "bg-emerald-50/50 hover:bg-emerald-50/80"
+                            : "hover:bg-slate-50/90"
+                        }`}
                       >
-                        <td className="py-3.5 px-4 max-w-[290px]">
+                        <td className="py-3.5 pl-4 pr-1 align-top pt-4">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(lead.id)}
+                            onChange={() => toggleSelectLead(lead.id)}
+                            aria-label={`Pilih ${lead.businessName}`}
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-3.5 px-3 max-w-[290px]">
                           <div className="flex items-start gap-2">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -1148,6 +1627,24 @@ export default function DashboardClient() {
                               >
                                 {lead.address}
                               </div>
+                              {(lead.followUpAt || lead.notes) && (
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                  {lead.followUpAt && (
+                                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                      <CalendarClock className="w-2.5 h-2.5" />{" "}
+                                      FU {formatDateShort(lead.followUpAt)}
+                                    </span>
+                                  )}
+                                  {lead.notes && (
+                                    <span
+                                      title={lead.notes}
+                                      className="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600"
+                                    >
+                                      <FileText className="w-2.5 h-2.5" /> Catatan
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -1218,6 +1715,19 @@ export default function DashboardClient() {
                                   <Copy className="w-3.5 h-3.5" />
                                 )}
                               </button>
+                              {lead.demoViews > 0 && (
+                                <span
+                                  title={
+                                    lead.demoLastViewedAt
+                                      ? `Terakhir dilihat ${formatDateShort(lead.demoLastViewedAt)}`
+                                      : "Jumlah kunjungan preview"
+                                  }
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold tabular-nums"
+                                >
+                                  <Eye className="w-2.5 h-2.5" />
+                                  {lead.demoViews}
+                                </span>
+                              )}
                             </div>
                           ) : (
                             <button
@@ -1434,14 +1944,22 @@ export default function DashboardClient() {
                       Prototype Website (Watermark RSN)
                     </p>
                     {activeLead.prototypeSlug ? (
-                      <a
-                        href={`/demo/${activeLead.prototypeSlug}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-indigo-700 underline break-all inline-block mt-1"
-                      >
-                        /demo/{activeLead.prototypeSlug}
-                      </a>
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        <a
+                          href={`/demo/${activeLead.prototypeSlug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-indigo-700 underline break-all"
+                        >
+                          /demo/{activeLead.prototypeSlug}
+                        </a>
+                        {activeLead.demoViews > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                            <Eye className="w-2.5 h-2.5" /> Dilihat{" "}
+                            {activeLead.demoViews}×
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <p className="text-indigo-700/90 mt-1">
                         Belum dibuat. Generate dulu agar link otomatis masuk ke
@@ -1492,16 +2010,213 @@ export default function DashboardClient() {
                           </>
                         )}
                       </button>
+                      {activeLead.prototypeJson && (
+                        <button
+                          onClick={() => setShowProtoEditor((v) => !v)}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                            showProtoEditor
+                              ? "bg-indigo-100 border-indigo-300 text-indigo-800"
+                              : "bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                          }`}
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5" /> Edit Cepat
+                        </button>
+                      )}
                     </>
                   )}
+                </div>
+
+                {/* Inline Quick Prototype Editor */}
+                {showProtoEditor && activeLead.prototypeJson && (
+                  <div className="pt-3 mt-1 border-t border-indigo-200/70 space-y-2.5 text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-indigo-900 mb-1">
+                          Layout Website
+                        </label>
+                        <select
+                          value={protoDraft.layoutStyle}
+                          onChange={(e) =>
+                            setProtoDraft((p) => ({
+                              ...p,
+                              layoutStyle: e.target.value as LayoutStyle,
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
+                        >
+                          {LAYOUT_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-indigo-900 mb-1">
+                          Warna Tema
+                        </label>
+                        <select
+                          value={protoDraft.themeColor}
+                          onChange={(e) =>
+                            setProtoDraft((p) => ({
+                              ...p,
+                              themeColor: e.target
+                                .value as WebsitePrototypeData["themeColor"],
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
+                        >
+                          {THEME_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-semibold text-indigo-900 mb-1">
+                        Judul Hero
+                      </label>
+                      <input
+                        type="text"
+                        value={protoDraft.heroTitle}
+                        onChange={(e) =>
+                          setProtoDraft((p) => ({ ...p, heroTitle: e.target.value }))
+                        }
+                        className="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-semibold text-indigo-900 mb-1">
+                        Subjudul Hero
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={protoDraft.heroSubtitle}
+                        onChange={(e) =>
+                          setProtoDraft((p) => ({
+                            ...p,
+                            heroSubtitle: e.target.value,
+                          }))
+                        }
+                        className="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-indigo-900 mb-1">
+                          Jam Buka
+                        </label>
+                        <input
+                          type="text"
+                          value={protoDraft.openingHours}
+                          onChange={(e) =>
+                            setProtoDraft((p) => ({
+                              ...p,
+                              openingHours: e.target.value,
+                            }))
+                          }
+                          placeholder="Senin–Minggu, 09.00–21.00"
+                          className="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-indigo-900 mb-1">
+                          Teks Tombol CTA
+                        </label>
+                        <input
+                          type="text"
+                          value={protoDraft.ctaText}
+                          onChange={(e) =>
+                            setProtoDraft((p) => ({ ...p, ctaText: e.target.value }))
+                          }
+                          placeholder="Pesan via WhatsApp"
+                          className="w-full px-2.5 py-1.5 bg-white border border-indigo-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        onClick={() => setShowProtoEditor(false)}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        onClick={handleSavePrototypeEdit}
+                        disabled={savingProto}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-50"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        {savingProto ? "Menyimpan..." : "Simpan Perubahan"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Catatan Internal & Jadwal Follow-Up */}
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-slate-500" />
+                    Catatan Internal & Jadwal Follow-Up
+                  </p>
+                  {activeLead.followUpAt && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                      FU: {formatDateShort(activeLead.followUpAt)}
+                    </span>
+                  )}
+                </div>
+                <textarea
+                  rows={2}
+                  value={leadNotes}
+                  onChange={(e) => setLeadNotes(e.target.value)}
+                  placeholder="Contoh: Owner tertarik paket Rp 1,5 jt, minta dihubungi lagi hari Jumat..."
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <label className="text-[11px] font-medium text-slate-600">
+                      Follow-up:
+                    </label>
+                    <input
+                      type="date"
+                      value={leadFollowUp}
+                      onChange={(e) => setLeadFollowUp(e.target.value)}
+                      className="px-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    />
+                  </div>
+                  <button
+                    onClick={handleSaveLeadMeta}
+                    disabled={savingMeta}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {savingMeta ? "Menyimpan..." : "Simpan Catatan"}
+                  </button>
                 </div>
               </div>
 
               {/* Template Selector */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Preset Gaya Bahasa Gemini AI
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Preset Gaya Bahasa Gemini AI
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowTplModal(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
+                  >
+                    <Settings2 className="w-3 h-3" /> Kelola Template
+                  </button>
+                </div>
                 <div className="flex gap-2">
                   <select
                     value={selectedTemplateId || ""}
@@ -1592,6 +2307,150 @@ export default function DashboardClient() {
               >
                 <Send className="w-4 h-4" /> Buka WhatsApp & Tandai Terkirim
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL MANAJEMEN TEMPLATE PROMPT WA */}
+      {showTplModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowTplModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-slate-950 text-white flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold flex items-center gap-2">
+                  <Settings2 className="w-4 h-4 text-amber-400" />
+                  Manajemen Template Prompt WA
+                </h2>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Atur preset gaya bahasa Gemini AI untuk penawaran WhatsApp.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowTplModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5 flex-1">
+              <form
+                onSubmit={handleSaveTemplate}
+                className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    {editingTplId ? (
+                      <>
+                        <Pencil className="w-3.5 h-3.5 text-indigo-600" /> Edit
+                        Template
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-3.5 h-3.5 text-emerald-600" /> Tambah
+                        Template Baru
+                      </>
+                    )}
+                  </p>
+                  {editingTplId && (
+                    <button
+                      type="button"
+                      onClick={resetTplForm}
+                      className="text-[11px] text-slate-500 hover:text-slate-700 underline"
+                    >
+                      Batal edit
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={tplTitle}
+                  onChange={(e) => setTplTitle(e.target.value)}
+                  placeholder="Nama preset (mis. Ramah & Santai UMKM)"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+                <textarea
+                  rows={3}
+                  value={tplInstruction}
+                  onChange={(e) => setTplInstruction(e.target.value)}
+                  placeholder="Instruksi gaya bahasa untuk Gemini AI..."
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingTpl}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-50"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {savingTpl
+                      ? "Menyimpan..."
+                      : editingTplId
+                      ? "Simpan Perubahan"
+                      : "Tambah Template"}
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Daftar Template ({templates.length})
+                </p>
+                {templates.map((tpl) => (
+                  <div
+                    key={tpl.id}
+                    className="p-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-slate-900">
+                          {tpl.title}
+                        </span>
+                        {tpl.isDefault && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            <StarIcon className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {!tpl.isDefault && (
+                          <button
+                            onClick={() => handleSetDefaultTemplate(tpl.id)}
+                            className="px-2 py-1 rounded-md text-[10px] font-semibold bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-800 transition"
+                          >
+                            Jadikan Default
+                          </button>
+                        )}
+                        <button
+                          onClick={() => startEditTemplate(tpl)}
+                          title="Edit"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteTemplate(tpl.id)}
+                          title="Hapus"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">
+                      {tpl.systemInstruction}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

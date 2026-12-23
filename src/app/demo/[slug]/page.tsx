@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads } from "@/db/schema";
 import { getPhotosForIndustry } from "@/lib/stock-photos";
@@ -101,6 +101,19 @@ export default async function DemoWebsitePage({
 
   if (!lead || !lead.prototypeJson) {
     notFound();
+  }
+
+  // Catat jumlah kunjungan preview demo secara non-blocking
+  try {
+    await db
+      .update(leads)
+      .set({
+        demoViews: sql`COALESCE(${leads.demoViews}, 0) + 1`,
+        demoLastViewedAt: new Date(),
+      })
+      .where(eq(leads.id, lead.id));
+  } catch {
+    // Abaikan jika kolom tracking belum di-push ke DB
   }
 
   const data = lead.prototypeJson;

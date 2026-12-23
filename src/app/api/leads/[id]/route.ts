@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { leads } from "@/db/schema";
+import { leads, type WebsitePrototypeData } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +20,9 @@ export async function PATCH(
       status?: "new" | "drafted" | "contacted" | "replied" | "closed" | "ignored";
       aiMessage?: string;
       markContacted?: boolean;
+      notes?: string;
+      followUpAt?: string | null;
+      prototypeJson?: WebsitePrototypeData;
     };
 
     const db = getDb();
@@ -27,6 +30,18 @@ export async function PATCH(
 
     if (body.status) updatePayload.status = body.status;
     if (typeof body.aiMessage === "string") updatePayload.aiMessage = body.aiMessage;
+    if (typeof body.notes === "string") updatePayload.notes = body.notes;
+    if (body.followUpAt === null || body.followUpAt === "") {
+      updatePayload.followUpAt = null;
+    } else if (typeof body.followUpAt === "string") {
+      const parsed = new Date(body.followUpAt);
+      if (!Number.isNaN(parsed.getTime())) {
+        updatePayload.followUpAt = parsed;
+      }
+    }
+    if (body.prototypeJson && typeof body.prototypeJson === "object") {
+      updatePayload.prototypeJson = body.prototypeJson;
+    }
     if (body.markContacted || body.status === "contacted") {
       updatePayload.contactedAt = new Date();
     }
