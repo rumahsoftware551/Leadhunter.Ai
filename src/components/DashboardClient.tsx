@@ -132,10 +132,14 @@ function getPriorityMeta(lead: Lead): {
 }
 
 const LAYOUT_OPTIONS: Array<{ value: LayoutStyle; label: string }> = [
-  { value: "modern_split", label: "Modern Split" },
-  { value: "editorial_luxury", label: "Editorial Luxury" },
-  { value: "bold_visual", label: "Bold Visual" },
-  { value: "warm_local", label: "Warm Local" },
+  { value: "modern_split", label: "Modern Split (Bersih & Profesional)" },
+  { value: "editorial_luxury", label: "Editorial Luxury (Elegan & Serif)" },
+  { value: "bold_visual", label: "Bold Visual (Kontras & Energik)" },
+  { value: "warm_local", label: "Warm Local (Hangat & Ramah)" },
+  { value: "bento_grid", label: "Bento Grid (Modern Modular)" },
+  { value: "swiss_minimal", label: "Swiss Minimal (Tipografi Tegas)" },
+  { value: "dark_prestige", label: "Dark Prestige (Studio Gelap)" },
+  { value: "magazine_story", label: "Magazine Story (Majalah Klasik)" },
 ];
 
 const THEME_OPTIONS: Array<{
