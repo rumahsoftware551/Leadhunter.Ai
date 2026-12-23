@@ -51,6 +51,7 @@ export interface WebsitePrototypeData {
     author: string;
     quote: string;
   }>;
+  heroImage?: string;
   ctaText: string;
   footerNote: string;
 }

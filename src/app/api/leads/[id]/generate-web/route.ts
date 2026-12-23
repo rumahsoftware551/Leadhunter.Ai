@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads } from "@/db/schema";
 import { generateWebsitePrototypeJson } from "@/lib/gemini";
+import { generateHeroImageWithCloudflare } from "@/lib/cloudflare-ai";
 import { createBusinessSlug } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,16 @@ export async function POST(
     }
 
     const prototypeJson = await generateWebsitePrototypeJson(lead);
+
+    // Opsional: generate gambar hero unik via Cloudflare Workers AI (fallback ke stock photo jika gagal/belum diset)
+    const heroImage = await generateHeroImageWithCloudflare({
+      businessName: lead.businessName,
+      category: lead.category,
+      industryKey: prototypeJson.industryKey,
+    });
+    if (heroImage) {
+      prototypeJson.heroImage = heroImage;
+    }
     const prototypeSlug =
       lead.prototypeSlug || createBusinessSlug(lead.businessName, lead.id);
 

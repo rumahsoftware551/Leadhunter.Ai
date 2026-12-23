@@ -81,6 +81,7 @@ export default async function DemoWebsitePage({
   const data = lead.prototypeJson;
   const theme = THEME_MAP[data.themeColor] || THEME_MAP.emerald;
   const photos = getPhotosForIndustry(data.industryKey);
+  const heroSrc = data.heroImage || photos.hero;
   const layout = data.layoutStyle || "modern_split";
 
   const agencyShort = process.env.NEXT_PUBLIC_AGENCY_SHORT || "RSN";
@@ -206,7 +207,7 @@ export default async function DemoWebsitePage({
             <div className="lg:col-span-6 relative">
               <div className="aspect-[4/3] rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-slate-200">
                 <img
-                  src={photos.hero}
+                  src={heroSrc}
                   alt={lead.businessName}
                   className="w-full h-full object-cover"
                 />
@@ -229,7 +230,7 @@ export default async function DemoWebsitePage({
       {layout === "editorial_luxury" && (
         <section className="relative min-h-[540px] flex items-center justify-center text-white px-4 sm:px-6 py-24 overflow-hidden bg-slate-900">
           <img
-            src={photos.hero}
+            src={heroSrc}
             alt={lead.businessName}
             className="absolute inset-0 w-full h-full object-cover opacity-45"
           />
@@ -317,7 +318,7 @@ export default async function DemoWebsitePage({
             <div className="lg:col-span-5 grid grid-cols-2 gap-3">
               <div className="col-span-2 aspect-[16/10] rounded-2xl overflow-hidden border border-white/15 bg-slate-800">
                 <img
-                  src={photos.hero}
+                  src={heroSrc}
                   alt={lead.businessName}
                   className="w-full h-full object-cover"
                 />
