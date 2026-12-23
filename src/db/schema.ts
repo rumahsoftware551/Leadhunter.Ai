@@ -30,10 +30,22 @@ export type IndustryKey =
   | "properti"
   | "jasa_umum";
 
-export type LayoutStyle = "modern_split" | "editorial_luxury" | "bold_visual";
+export type LayoutStyle =
+  | "modern_split"
+  | "editorial_luxury"
+  | "bold_visual"
+  | "warm_local";
 
 export interface WebsitePrototypeData {
-  themeColor: "emerald" | "blue" | "amber" | "rose" | "indigo" | "slate";
+  themeColor:
+    | "emerald"
+    | "blue"
+    | "amber"
+    | "rose"
+    | "indigo"
+    | "slate"
+    | "teal"
+    | "orange";
   industryKey?: IndustryKey;
   layoutStyle?: LayoutStyle;
   tagline: string;
@@ -41,6 +53,7 @@ export interface WebsitePrototypeData {
   heroSubtitle: string;
   aboutTitle: string;
   aboutText: string;
+  servicesHeading?: string;
   services: Array<{
     name: string;
     desc: string;
@@ -51,6 +64,12 @@ export interface WebsitePrototypeData {
     author: string;
     quote: string;
   }>;
+  faqs?: Array<{
+    q: string;
+    a: string;
+  }>;
+  openingHours?: string;
+  ctaHeading?: string;
   heroImage?: string;
   ctaText: string;
   footerNote: string;

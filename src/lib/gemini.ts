@@ -1,12 +1,65 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import type { Lead, WebsitePrototypeData } from "@/db/schema";
 
+const MODEL_FALLBACKS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash-preview",
+];
+
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY belum diatur di Environment Variables.");
   }
   return new GoogleGenAI({ apiKey });
+}
+
+function isRetryableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes("503") ||
+    msg.includes("429") ||
+    msg.includes("UNAVAILABLE") ||
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.toLowerCase().includes("high demand") ||
+    msg.toLowerCase().includes("overloaded")
+  );
+}
+
+async function generateWithFallback(params: {
+  contents: string;
+  config: Record<string, unknown>;
+}): Promise<string> {
+  const ai = getGeminiClient();
+  let lastError: unknown = null;
+
+  for (const model of MODEL_FALLBACKS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: params.contents,
+        config: params.config,
+      });
+      if (response.text) {
+        return response.text;
+      }
+    } catch (err) {
+      lastError = err;
+      console.warn(`[Gemini] Model ${model} gagal, mencoba fallback...`);
+      if (!isRetryableError(err)) {
+        // tetap coba fallback berikutnya bila bukan error API key invalid
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.includes("API_KEY_INVALID") || msg.includes("401") || msg.includes("403")) {
+          throw err;
+        }
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Semua model Gemini sedang sibuk. Silakan coba beberapa saat lagi.");
 }
 
 export const DEFAULT_TEMPLATES = [
@@ -35,7 +88,6 @@ export async function generateWhatsAppPitch(params: {
   systemInstruction: string;
   demoUrl?: string | null;
 }): Promise<string> {
-  const ai = getGeminiClient();
   const { lead, systemInstruction, demoUrl } = params;
   const agencyName =
     process.env.NEXT_PUBLIC_AGENCY_NAME || "Rumah Software & Network (RSN)";
@@ -56,61 +108,90 @@ Aturan format:
 - Jangan gunakan placeholder kosong seperti [Nama Anda], gunakan nama agensi "${agencyName}".
 `.trim();
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3.5-flash-lite",
+  const text = await generateWithFallback({
     contents: userPrompt,
     config: {
       systemInstruction,
-      temperature: 0.7,
+      temperature: 0.75,
     },
   });
 
-  return (response.text || "").trim();
+  return text.trim();
 }
+
+const LAYOUT_SUGGESTIONS = [
+  "modern_split",
+  "editorial_luxury",
+  "bold_visual",
+  "warm_local",
+] as const;
+
+const THEME_SUGGESTIONS = [
+  "teal",
+  "amber",
+  "indigo",
+  "rose",
+  "emerald",
+  "orange",
+  "blue",
+  "slate",
+] as const;
 
 export async function generateWebsitePrototypeJson(
   lead: Lead
 ): Promise<WebsitePrototypeData> {
-  const ai = getGeminiClient();
+  const suggestedLayout = LAYOUT_SUGGESTIONS[lead.id % LAYOUT_SUGGESTIONS.length];
+  const suggestedTheme = THEME_SUGGESTIONS[lead.id % THEME_SUGGESTIONS.length];
 
   const prompt = `
-Buat konten landing page website profesional berbahasa Indonesia untuk bisnis berikut:
+Anda adalah copywriter & art director senior di agensi web Indonesia.
+Buat konten landing page website profesional yang TERASA ASLI, NATURAL, HANGAT, dan TIDAK MONOTON untuk bisnis lokal berikut:
 - Nama Bisnis: ${lead.businessName}
 - Kategori: ${lead.category || "UMKM"}
 - Alamat: ${lead.address || "Indonesia"}
 - Rating Google Maps: ${lead.rating ?? 4.8} dari ${lead.reviewCount || 25} ulasan
 
-Aturan pemilihan enum:
-1. industryKey (WAJIB sesuai jenis usaha agar foto dummy akurat):
-   - kuliner (resto, kafe, katering, bakery, warung, minuman)
-   - kecantikan (salon, klinik kecantikan, spa, skincare, florist, wedding)
-   - kesehatan (klinik umum/gigi, apotek, dokter, fisioterapi, herbal)
-   - edukasi (kursus bahasa, bimbel, les privat, sekolah, pelatihan)
-   - otomotif (bengkel, cuci mobil, variasi, kursus stir mobil)
-   - barbershop (barbershop, pangkas rambut pria)
-   - properti (kost, hotel, homestay, interior, kontraktor)
-   - jasa_umum (bisnis/UMKM lainnya)
-2. layoutStyle (pilih variasi agar desain tidak monoton):
-   - modern_split (bersih & modern: edukasi, kesehatan, jasa)
-   - editorial_luxury (elegan & atmosferik: kecantikan, kuliner/kafe, barbershop, properti)
-   - bold_visual (tegas & dinamis: otomotif, bengkel, katering, UMKM)
-3. themeColor: emerald, blue, amber, rose, indigo, atau slate.
+Aturan copywriting (WAJIB DIPATUHI):
+- HINDARI frasa klise AI seperti: "Solusi Terbaik", "Terpercaya dan Profesional", "Layanan Berkualitas Tinggi", "Pilihan Terbaik untuk Anda", "Komitmen Kami", "Kepuasan Pelanggan Adalah Prioritas".
+- Tulis seperti pemilik usaha Indonesia asli yang berbicara ramah dan meyakinkan kepada calon pelanggan di kotanya.
+- Gunakan judul layanan yang konkret & spesifik sesuai jenis usaha (contoh: bukan "Paket Standar", tapi "Nasi Kotak Ayam Bakar Madu (Min. 25 Box)" atau "Private TOEFL Intensif 12 Sesi").
+- Buat servicesHeading dan ctaHeading yang kreatif dan relevan dengan industri (bukan "Layanan Kami" atau "Hubungi Kami").
+- Buat 2-3 FAQ singkat yang benar-benar sering ditanyakan pelanggan usaha tersebut.
+- Sertakan perkiraan openingHours yang realistis (contoh: "Senin–Sabtu, 08.00–20.00 WIB").
+- Buat 2 testimoni natural dengan nama orang Indonesia biasa & kalimat pendek yang terasa jujur (bukan promosi kaku).
 
-Buat 3 sampai 4 layanan/produk unggulan realistis beserta estimasi harga (priceHint) dalam Rupiah, serta 2 testimoni pelanggan yang natural (nama orang Indonesia wajar).
+Aturan visual:
+1. industryKey: pilih salah satu yang paling cocok: kuliner, kecantikan, kesehatan, edukasi, otomotif, barbershop, properti, jasa_umum.
+2. layoutStyle: prioritaskan "${suggestedLayout}" (kecuali sangat tidak cocok dengan industrinya).
+   - modern_split: bersih & modern (edukasi, klinik, jasa)
+   - editorial_luxury: elegan & tenang dengan tipografi serif (salon, kafe, butik, properti)
+   - bold_visual: tegas, kontras tinggi & dinamis (otomotif, bengkel, katering besar)
+   - warm_local: hangat, ramah & membumi (kost, barbershop, bakery, usaha rumahan)
+3. themeColor: prioritaskan "${suggestedTheme}" agar warna antar prototype bervariasi.
+
+Buat 3 sampai 4 layanan/produk unggulan realistis beserta priceHint dalam format Rupiah singkat (mis. "Mulai Rp 35.000/porsi").
 `.trim();
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3.5-flash-lite",
+  const text = await generateWithFallback({
     contents: prompt,
     config: {
-      temperature: 0.75,
+      temperature: 0.85,
       responseMimeType: "application/json",
       responseSchema: {
         type: Type.OBJECT,
         properties: {
           themeColor: {
             type: Type.STRING,
-            enum: ["emerald", "blue", "amber", "rose", "indigo", "slate"],
+            enum: [
+              "emerald",
+              "blue",
+              "amber",
+              "rose",
+              "indigo",
+              "slate",
+              "teal",
+              "orange",
+            ],
           },
           industryKey: {
             type: Type.STRING,
@@ -127,13 +208,19 @@ Buat 3 sampai 4 layanan/produk unggulan realistis beserta estimasi harga (priceH
           },
           layoutStyle: {
             type: Type.STRING,
-            enum: ["modern_split", "editorial_luxury", "bold_visual"],
+            enum: [
+              "modern_split",
+              "editorial_luxury",
+              "bold_visual",
+              "warm_local",
+            ],
           },
           tagline: { type: Type.STRING },
           heroTitle: { type: Type.STRING },
           heroSubtitle: { type: Type.STRING },
           aboutTitle: { type: Type.STRING },
           aboutText: { type: Type.STRING },
+          servicesHeading: { type: Type.STRING },
           services: {
             type: Type.ARRAY,
             items: {
@@ -161,6 +248,19 @@ Buat 3 sampai 4 layanan/produk unggulan realistis beserta estimasi harga (priceH
               required: ["author", "quote"],
             },
           },
+          faqs: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                q: { type: Type.STRING },
+                a: { type: Type.STRING },
+              },
+              required: ["q", "a"],
+            },
+          },
+          openingHours: { type: Type.STRING },
+          ctaHeading: { type: Type.STRING },
           ctaText: { type: Type.STRING },
           footerNote: { type: Type.STRING },
         },
@@ -173,20 +273,19 @@ Buat 3 sampai 4 layanan/produk unggulan realistis beserta estimasi harga (priceH
           "heroSubtitle",
           "aboutTitle",
           "aboutText",
+          "servicesHeading",
           "services",
           "highlights",
           "testimonials",
+          "faqs",
+          "openingHours",
+          "ctaHeading",
           "ctaText",
           "footerNote",
         ],
       },
     },
   });
-
-  const text = response.text;
-  if (!text) {
-    throw new Error("Gemini tidak mengembalikan data JSON website.");
-  }
 
   const cleaned = text
     .trim()
@@ -196,6 +295,8 @@ Buat 3 sampai 4 layanan/produk unggulan realistis beserta estimasi harga (priceH
   try {
     return JSON.parse(cleaned) as WebsitePrototypeData;
   } catch {
-    throw new Error("Format JSON website dari Gemini tidak valid. Silakan coba generate ulang.");
+    throw new Error(
+      "Format JSON website dari Gemini tidak valid. Silakan coba generate ulang."
+    );
   }
 }
