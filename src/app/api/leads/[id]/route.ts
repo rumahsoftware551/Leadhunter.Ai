@@ -12,11 +12,11 @@ export async function PATCH(
   try {
     const { id } = await params;
     const leadId = Number(id);
-    if (Number.isNaN(leadId)) {
+    if (!Number.isInteger(leadId) || leadId <= 0) {
       return NextResponse.json({ error: "ID tidak valid" }, { status: 400 });
     }
 
-    const body = (await req.json()) as {
+    const body = (await req.json().catch(() => ({}))) as {
       status?: "new" | "drafted" | "contacted" | "replied" | "closed" | "ignored";
       aiMessage?: string;
       markContacted?: boolean;
@@ -29,6 +29,13 @@ export async function PATCH(
     if (typeof body.aiMessage === "string") updatePayload.aiMessage = body.aiMessage;
     if (body.markContacted || body.status === "contacted") {
       updatePayload.contactedAt = new Date();
+    }
+
+    if (Object.keys(updatePayload).length === 0) {
+      return NextResponse.json(
+        { error: "Tidak ada data yang diubah." },
+        { status: 400 }
+      );
     }
 
     const [updated] = await db
@@ -55,7 +62,7 @@ export async function DELETE(
   try {
     const { id } = await params;
     const leadId = Number(id);
-    if (Number.isNaN(leadId)) {
+    if (!Number.isInteger(leadId) || leadId <= 0) {
       return NextResponse.json({ error: "ID tidak valid" }, { status: 400 });
     }
 

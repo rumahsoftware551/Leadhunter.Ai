@@ -188,5 +188,14 @@ Buat 3 sampai 4 layanan/produk unggulan realistis beserta estimasi harga (priceH
     throw new Error("Gemini tidak mengembalikan data JSON website.");
   }
 
-  return JSON.parse(text) as WebsitePrototypeData;
+  const cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "");
+
+  try {
+    return JSON.parse(cleaned) as WebsitePrototypeData;
+  } catch {
+    throw new Error("Format JSON website dari Gemini tidak valid. Silakan coba generate ulang.");
+  }
 }
