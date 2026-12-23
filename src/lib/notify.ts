@@ -57,8 +57,17 @@ export async function notifyDemoViewed(alert: DemoViewAlert): Promise<void> {
           parse_mode: "HTML",
           disable_web_page_preview: true,
         }),
-        signal: AbortSignal.timeout(4000),
-      }).catch(() => {})
+        signal: AbortSignal.timeout(5000),
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            const detail = await res.text().catch(() => "");
+            console.error("[notifyDemoViewed] Telegram gagal:", res.status, detail);
+          }
+        })
+        .catch((err) => {
+          console.error("[notifyDemoViewed] Telegram error:", err);
+        })
     );
   }
 

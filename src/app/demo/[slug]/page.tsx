@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads, type LayoutStyle } from "@/db/schema";
@@ -55,16 +56,18 @@ export default async function DemoWebsitePage({
       const host = hdrs.get("host") || "";
       const demoUrl = host ? `${proto}://${host}/demo/${slug}` : `/demo/${slug}`;
 
-      // Non-blocking alert ke Telegram / Webhook jika env sudah diatur
-      void notifyDemoViewed({
-        businessName: lead.businessName,
-        slug,
-        demoUrl,
-        views: newViews,
-        category: lead.category,
-        address: lead.address,
-        phoneWa: lead.phoneWa,
-        isFirstView: newViews === 1,
+      // Jalankan setelah response terkirim agar Vercel tidak memutus fetch Telegram di tengah jalan
+      after(async () => {
+        await notifyDemoViewed({
+          businessName: lead.businessName,
+          slug,
+          demoUrl,
+          views: newViews,
+          category: lead.category,
+          address: lead.address,
+          phoneWa: lead.phoneWa,
+          isFirstView: newViews === 1,
+        });
       });
     } catch {
       // Abaikan jika kolom tracking belum di-push ke DB
@@ -138,7 +141,7 @@ export default async function DemoWebsitePage({
     layout,
     rating: lead.rating ?? 4.8,
     reviews: lead.reviewCount || 25,
-    ctaLabel: data.ctaText || "Hubungi Kami",
+    ctaLabel: data.ctaText && data.ctaText.length <= 28 ? data.ctaText : "Hubungi via WhatsApp",
     servicesTitle: data.servicesHeading || `Layanan dari ${lead.businessName}`,
     ctaHeading: data.ctaHeading || `Yuk ngobrol dengan ${lead.businessName}`,
     testimonials,
