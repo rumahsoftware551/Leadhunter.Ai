@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after } from "next/server";
@@ -17,6 +18,66 @@ import {
 } from "@/components/demo-templates";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const db = getDb();
+
+  const [lead] = await db
+    .select({
+      businessName: leads.businessName,
+      category: leads.category,
+      rating: leads.rating,
+      reviewCount: leads.reviewCount,
+      prototypeJson: leads.prototypeJson,
+    })
+    .from(leads)
+    .where(eq(leads.prototypeSlug, slug));
+
+  if (!lead || !lead.prototypeJson) {
+    return { title: "Demo Prototype Tidak Ditemukan" };
+  }
+
+  const data = lead.prototypeJson;
+  const photos = getPhotosForIndustry(data.industryKey);
+  const heroSrc = data.heroImage || photos.hero;
+  const rating = lead.rating ?? 4.8;
+  const reviews = lead.reviewCount || 25;
+
+  const title = `${lead.businessName} — ${lead.category || "Website Resmi"}`;
+  const descRaw = data.tagline || data.heroSubtitle || `Lihat layanan lengkap dari ${lead.businessName}.`;
+  const description = `★ ${rating} (${reviews}+ ulasan) • ${descRaw}`.slice(0, 160);
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      locale: "id_ID",
+      images: [
+        {
+          url: heroSrc,
+          width: 1200,
+          height: 630,
+          alt: lead.businessName,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [heroSrc],
+    },
+  };
+}
+
 
 export default async function DemoWebsitePage({
   params,
