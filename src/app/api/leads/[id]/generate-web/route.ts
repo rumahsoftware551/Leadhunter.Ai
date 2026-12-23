@@ -5,6 +5,7 @@ import { leads } from "@/db/schema";
 import { generateWebsitePrototypeJson } from "@/lib/gemini";
 import { generateHeroImageWithCloudflare } from "@/lib/cloudflare-ai";
 import { createBusinessSlug } from "@/lib/phone";
+import { pickAutoLayout } from "@/lib/layout-picker";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,19 @@ export async function POST(
     }
 
     const prototypeJson = await generateWebsitePrototypeJson(lead);
+
+    // Rotasi desain otomatis sesuai industri & hindari mengulang desain sebelumnya saat Regenerate
+    prototypeJson.layoutStyle = pickAutoLayout({
+      industryKey: prototypeJson.industryKey,
+      avoidLayout: lead.prototypeJson?.layoutStyle,
+    });
+
+    // Jaga agar teks tombol CTA selalu singkat (2-4 kata) dan tidak merusak navbar/tombol hero
+    if (!prototypeJson.ctaText || prototypeJson.ctaText.trim().length > 28) {
+      prototypeJson.ctaText = "Hubungi via WhatsApp";
+    } else {
+      prototypeJson.ctaText = prototypeJson.ctaText.trim();
+    }
 
     // Opsional: generate gambar hero unik via Cloudflare Workers AI (fallback ke stock photo jika gagal/belum diset)
     const heroImage = await generateHeroImageWithCloudflare({
