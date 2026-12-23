@@ -2035,9 +2035,30 @@ export default function DashboardClient() {
                   <div className="pt-3 mt-1 border-t border-indigo-200/70 space-y-2.5 text-xs">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[10px] font-semibold text-indigo-900 mb-1">
-                          Layout Website
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-[10px] font-semibold text-indigo-900">
+                            Layout Website
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const others = LAYOUT_OPTIONS.filter(
+                                (o) => o.value !== protoDraft.layoutStyle
+                              );
+                              const pick =
+                                others[Math.floor(Math.random() * others.length)];
+                              if (pick) {
+                                setProtoDraft((p) => ({
+                                  ...p,
+                                  layoutStyle: pick.value,
+                                }));
+                              }
+                            }}
+                            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
+                          >
+                            Acak Desain
+                          </button>
+                        </div>
                         <select
                           value={protoDraft.layoutStyle}
                           onChange={(e) =>
