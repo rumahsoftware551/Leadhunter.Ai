@@ -35,7 +35,11 @@ export type LayoutStyle =
   | "modern_split"
   | "editorial_luxury"
   | "bold_visual"
-  | "warm_local" | "bento_grid" | "swiss_minimal" | "dark_prestige" | "magazine_story";
+  | "warm_local"
+  | "bento_grid"
+  | "swiss_minimal"
+  | "dark_prestige"
+  | "magazine_story";
 
 export interface WebsitePrototypeData {
   themeColor:
@@ -157,7 +161,31 @@ export const promptTemplates = pgTable("prompt_templates", {
   isDefault: boolean("is_default").default(false).notNull(),
 });
 
+
+export const usageLedger = pgTable(
+  "usage_ledger",
+  {
+    id: serial("id").primaryKey(),
+    workspaceId: integer("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    monthKey: varchar("month_key", { length: 7 }).notNull(), // YYYY-MM
+    leadsFetched: integer("leads_fetched").default(0).notNull(),
+    aiWaCount: integer("ai_wa_count").default(0).notNull(),
+    aiWebCount: integer("ai_web_count").default(0).notNull(),
+    imagesGen: integer("images_gen").default(0).notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    workspaceMonthUnique: uniqueIndex("usage_workspace_month_idx").on(
+      table.workspaceId,
+      table.monthKey
+    ),
+  })
+);
+
 export type User = typeof users.$inferSelect;
+export type UsageLedger = typeof usageLedger.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
 export type NewLead = typeof leads.$inferInsert;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { leads, searchLogs } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { checkWorkspaceQuota, incrementUsage } from "@/lib/quota";
 import { searchGooglePlaces } from "@/lib/google-places";
 import { calculatePriorityScore, normalizeIndonesianPhone } from "@/lib/phone";
 
@@ -12,6 +13,16 @@ export async function POST(req: NextRequest) {
     const session = await getSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const quota = await checkWorkspaceQuota(session.workspaceId, "leadsFetched");
+    if (!quota.allowed) {
+      return NextResponse.json(
+        {
+          error: `Kuota prospek bulan ini sudah habis (${quota.used}/${quota.limit} pada paket ${quota.planLabel}). Upgrade paket untuk melanjutkan.`,
+        },
+        { status: 429 }
+      );
     }
 
     const { keyword, location } = (await req.json()) as {
@@ -72,6 +83,8 @@ export async function POST(req: NextRequest) {
       totalFetched: places.length,
       newInserted,
     });
+
+    await incrementUsage(session.workspaceId, "leadsFetched", newInserted);
 
     return NextResponse.json({
       success: true,

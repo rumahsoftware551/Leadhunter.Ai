@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads, promptTemplates } from "@/db/schema";
 import { getSession } from "@/lib/auth";
+import { checkWorkspaceQuota, incrementUsage } from "@/lib/quota";
 import { DEFAULT_TEMPLATES, generateWhatsAppPitch } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,16 @@ export async function POST(
     const session = await getSession();
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const quota = await checkWorkspaceQuota(session.workspaceId, "aiWaCount");
+    if (!quota.allowed) {
+      return NextResponse.json(
+        {
+          error: `Kuota draf WA AI bulan ini sudah habis (${quota.used}/${quota.limit} pada paket ${quota.planLabel}). Upgrade paket untuk melanjutkan.`,
+        },
+        { status: 429 }
+      );
     }
 
     const { id } = await params;
@@ -73,6 +84,8 @@ export async function POST(
       .set({ aiMessage, status: nextStatus })
       .where(and(eq(leads.id, leadId), eq(leads.workspaceId, session.workspaceId)))
       .returning();
+
+    await incrementUsage(session.workspaceId, "aiWaCount", 1);
 
     return NextResponse.json({ lead: updated, aiMessage });
   } catch (err) {
