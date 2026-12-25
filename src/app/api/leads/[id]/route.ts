@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads, type WebsitePrototypeData } from "@/db/schema";
+import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,11 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
     const leadId = Number(id);
     if (!Number.isInteger(leadId) || leadId <= 0) {
@@ -56,7 +62,7 @@ export async function PATCH(
     const [updated] = await db
       .update(leads)
       .set(updatePayload)
-      .where(eq(leads.id, leadId))
+      .where(and(eq(leads.id, leadId), eq(leads.workspaceId, session.workspaceId)))
       .returning();
 
     if (!updated) {
@@ -75,6 +81,11 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
     const leadId = Number(id);
     if (!Number.isInteger(leadId) || leadId <= 0) {
@@ -82,7 +93,9 @@ export async function DELETE(
     }
 
     const db = getDb();
-    await db.delete(leads).where(eq(leads.id, leadId));
+    await db
+      .delete(leads)
+      .where(and(eq(leads.id, leadId), eq(leads.workspaceId, session.workspaceId)));
     return NextResponse.json({ success: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal menghapus prospek";

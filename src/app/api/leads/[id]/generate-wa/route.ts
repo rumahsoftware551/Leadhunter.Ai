@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { leads, promptTemplates } from "@/db/schema";
+import { getSession } from "@/lib/auth";
 import { DEFAULT_TEMPLATES, generateWhatsAppPitch } from "@/lib/gemini";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,11 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
     const leadId = Number(id);
     if (Number.isNaN(leadId)) {
@@ -23,7 +29,10 @@ export async function POST(
     };
 
     const db = getDb();
-    const [lead] = await db.select().from(leads).where(eq(leads.id, leadId));
+    const [lead] = await db
+      .select()
+      .from(leads)
+      .where(and(eq(leads.id, leadId), eq(leads.workspaceId, session.workspaceId)));
     if (!lead) {
       return NextResponse.json({ error: "Prospek tidak ditemukan" }, { status: 404 });
     }
@@ -33,7 +42,12 @@ export async function POST(
       const [tpl] = await db
         .select()
         .from(promptTemplates)
-        .where(eq(promptTemplates.id, body.templateId));
+        .where(
+          and(
+            eq(promptTemplates.id, body.templateId),
+            eq(promptTemplates.workspaceId, session.workspaceId)
+          )
+        );
       if (tpl) systemInstruction = tpl.systemInstruction;
     }
 
@@ -57,7 +71,7 @@ export async function POST(
     const [updated] = await db
       .update(leads)
       .set({ aiMessage, status: nextStatus })
-      .where(eq(leads.id, leadId))
+      .where(and(eq(leads.id, leadId), eq(leads.workspaceId, session.workspaceId)))
       .returning();
 
     return NextResponse.json({ lead: updated, aiMessage });

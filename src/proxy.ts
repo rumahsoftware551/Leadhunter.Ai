@@ -4,9 +4,10 @@ import type { NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Izinkan halaman publik: login, API auth, halaman demo prototype klien, dan aset Next.js
+  // Izinkan halaman publik: login, register, API auth, halaman demo prototype klien, dan aset Next.js
   if (
     pathname.startsWith("/login") ||
+    pathname.startsWith("/register") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/demo") ||
     pathname.startsWith("/_next") ||
@@ -15,15 +16,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const requiredPin = process.env.APP_ACCESS_PIN;
-  // Jika APP_ACCESS_PIN belum diset, izinkan akses sementara (untuk kemudahan testing lokal)
-  if (!requiredPin) {
-    return NextResponse.next();
-  }
+  // Verifikasi awal keberadaan token sesi; verifikasi HMAC penuh dilakukan di setiap API route
+  const sessionCookie = request.cookies.get("lh_session")?.value;
 
-  const sessionCookie = request.cookies.get("rsn_auth_session")?.value;
-
-  if (sessionCookie !== requiredPin) {
+  if (!sessionCookie || !sessionCookie.includes(".")) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

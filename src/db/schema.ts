@@ -9,6 +9,7 @@ import {
   timestamp,
   pgEnum,
   jsonb,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export const leadStatusEnum = pgEnum("lead_status", [
@@ -34,11 +35,7 @@ export type LayoutStyle =
   | "modern_split"
   | "editorial_luxury"
   | "bold_visual"
-  | "warm_local"
-  | "bento_grid"
-  | "swiss_minimal"
-  | "dark_prestige"
-  | "magazine_story";
+  | "warm_local";
 
 export interface WebsitePrototypeData {
   themeColor:
@@ -79,9 +76,36 @@ export interface WebsitePrototypeData {
   footerNote: string;
 }
 
-export const leads = pgTable("leads", {
+export const users = pgTable("users", {
   id: serial("id").primaryKey(),
-  placeId: varchar("place_id", { length: 255 }).notNull().unique(),
+  email: varchar("email", { length: 255 }).notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  name: varchar("name", { length: 150 }).notNull(),
+  role: varchar("role", { length: 30 }).default("owner").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const workspaces = pgTable("workspaces", {
+  id: serial("id").primaryKey(),
+  ownerId: integer("owner_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 150 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  agencyName: varchar("agency_name", { length: 150 }),
+  agencyWa: varchar("agency_wa", { length: 30 }),
+  plan: varchar("plan", { length: 30 }).default("free").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const leads = pgTable(
+  "leads",
+  {
+    id: serial("id").primaryKey(),
+    workspaceId: integer("workspace_id").references(() => workspaces.id, {
+      onDelete: "cascade",
+    }),
+    placeId: varchar("place_id", { length: 255 }).notNull(),
   businessName: varchar("business_name", { length: 255 }).notNull(),
   category: varchar("category", { length: 150 }),
   address: text("address"),
@@ -100,12 +124,22 @@ export const leads = pgTable("leads", {
   notes: text("notes"),
   followUpAt: timestamp("follow_up_at"),
   status: leadStatusEnum("status").default("new").notNull(),
-  contactedAt: timestamp("contacted_at"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+    contactedAt: timestamp("contacted_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    workspacePlaceUnique: uniqueIndex("leads_workspace_place_idx").on(
+      table.workspaceId,
+      table.placeId
+    ),
+  })
+);
 
 export const searchLogs = pgTable("search_logs", {
   id: serial("id").primaryKey(),
+  workspaceId: integer("workspace_id").references(() => workspaces.id, {
+    onDelete: "cascade",
+  }),
   keyword: varchar("keyword", { length: 150 }).notNull(),
   location: varchar("location", { length: 150 }).notNull(),
   totalFetched: integer("total_fetched").default(0).notNull(),
@@ -115,11 +149,16 @@ export const searchLogs = pgTable("search_logs", {
 
 export const promptTemplates = pgTable("prompt_templates", {
   id: serial("id").primaryKey(),
+  workspaceId: integer("workspace_id").references(() => workspaces.id, {
+    onDelete: "cascade",
+  }),
   title: varchar("title", { length: 120 }).notNull(),
   systemInstruction: text("system_instruction").notNull(),
   isDefault: boolean("is_default").default(false).notNull(),
 });
 
+export type User = typeof users.$inferSelect;
+export type Workspace = typeof workspaces.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
 export type NewLead = typeof leads.$inferInsert;
 export type PromptTemplate = typeof promptTemplates.$inferSelect;

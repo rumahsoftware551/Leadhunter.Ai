@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { leads, searchLogs } from "@/db/schema";
+import { getSession } from "@/lib/auth";
 import { searchGooglePlaces } from "@/lib/google-places";
 import { calculatePriorityScore, normalizeIndonesianPhone } from "@/lib/phone";
 
@@ -8,6 +9,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { keyword, location } = (await req.json()) as {
       keyword?: string;
       location?: string;
@@ -37,6 +43,7 @@ export async function POST(req: NextRequest) {
       const inserted = await db
         .insert(leads)
         .values({
+          workspaceId: session.workspaceId,
           placeId: p.placeId,
           businessName: p.businessName,
           category: p.category,
@@ -50,7 +57,7 @@ export async function POST(req: NextRequest) {
           priorityScore,
           status: "new",
         })
-        .onConflictDoNothing({ target: leads.placeId })
+        .onConflictDoNothing({ target: [leads.workspaceId, leads.placeId] })
         .returning({ id: leads.id });
 
       if (inserted.length > 0) {
@@ -59,6 +66,7 @@ export async function POST(req: NextRequest) {
     }
 
     await db.insert(searchLogs).values({
+      workspaceId: session.workspaceId,
       keyword: keyword.trim(),
       location: location.trim(),
       totalFetched: places.length,

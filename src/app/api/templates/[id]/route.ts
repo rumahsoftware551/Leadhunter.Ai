@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { promptTemplates } from "@/db/schema";
+import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,11 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
     const tplId = Number(id);
     if (!Number.isInteger(tplId) || tplId <= 0) {
@@ -36,7 +42,10 @@ export async function PATCH(
     }
     if (typeof body.isDefault === "boolean") {
       if (body.isDefault) {
-        await db.update(promptTemplates).set({ isDefault: false });
+        await db
+          .update(promptTemplates)
+          .set({ isDefault: false })
+          .where(eq(promptTemplates.workspaceId, session.workspaceId));
       }
       updatePayload.isDefault = body.isDefault;
     }
@@ -51,7 +60,12 @@ export async function PATCH(
     const [updated] = await db
       .update(promptTemplates)
       .set(updatePayload)
-      .where(eq(promptTemplates.id, tplId))
+      .where(
+        and(
+          eq(promptTemplates.id, tplId),
+          eq(promptTemplates.workspaceId, session.workspaceId)
+        )
+      )
       .returning();
 
     if (!updated) {
@@ -74,6 +88,11 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
     const tplId = Number(id);
     if (!Number.isInteger(tplId) || tplId <= 0) {
@@ -81,7 +100,14 @@ export async function DELETE(
     }
 
     const db = getDb();
-    await db.delete(promptTemplates).where(eq(promptTemplates.id, tplId));
+    await db
+      .delete(promptTemplates)
+      .where(
+        and(
+          eq(promptTemplates.id, tplId),
+          eq(promptTemplates.workspaceId, session.workspaceId)
+        )
+      );
     return NextResponse.json({ success: true });
   } catch (err) {
     const message =
