@@ -47,138 +47,21 @@ import type {
   LayoutStyle,
 } from "@/db/schema";
 
-interface SearchLog {
-  id: number;
-  keyword: string;
-  location: string;
-  totalFetched: number;
-  newInserted: number;
-  searchedAt: string;
-}
-
-type FilterMode =
-  | "all"
-  | "hot"
-  | "no_web"
-  | "wa_valid"
-  | "uncontacted"
-  | "has_proto";
-
-type SortMode = "priority" | "rating" | "reviews" | "newest" | "name";
-type ViewMode = "table" | "cards";
-
-const STATUS_LABELS: Record<
-  Lead["status"],
-  { label: string; badge: string; dot: string }
-> = {
-  new: {
-    label: "Baru",
-    badge: "bg-slate-100 text-slate-700 ring-slate-200",
-    dot: "bg-slate-400",
-  },
-  drafted: {
-    label: "Draf AI",
-    badge: "bg-indigo-50 text-indigo-700 ring-indigo-200",
-    dot: "bg-indigo-500",
-  },
-  contacted: {
-    label: "Sudah WA",
-    badge: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    dot: "bg-emerald-500",
-  },
-  replied: {
-    label: "Dibalas",
-    badge: "bg-amber-50 text-amber-800 ring-amber-200",
-    dot: "bg-amber-500",
-  },
-  closed: {
-    label: "Closing",
-    badge: "bg-teal-600 text-white ring-teal-700",
-    dot: "bg-teal-300",
-  },
-  ignored: {
-    label: "Lewati",
-    badge: "bg-rose-50 text-rose-700 ring-rose-200",
-    dot: "bg-rose-400",
-  },
-};
-
-function getPriorityMeta(lead: Lead): {
-  label: string;
-  cls: string;
-  score: number;
-} {
-  const score = lead.priorityScore || 0;
-  const isHot = (!lead.websiteUrl && lead.isMobile) || score >= 70;
-  if (isHot) {
-    return {
-      label: score > 0 ? `Hot • ${score}` : "Hot",
-      cls: "bg-amber-50 text-amber-700 border-amber-200",
-      score,
-    };
-  }
-  if (score >= 40 || !lead.websiteUrl || lead.isMobile) {
-    return {
-      label: score > 0 ? `Warm • ${score}` : "Warm",
-      cls: "bg-sky-50 text-sky-700 border-sky-200",
-      score,
-    };
-  }
-  return {
-    label: score > 0 ? `Skor ${score}` : "Biasa",
-    cls: "bg-slate-50 text-slate-600 border-slate-200",
-    score,
-  };
-}
-
-const LAYOUT_OPTIONS: Array<{ value: LayoutStyle; label: string }> = [
-  { value: "modern_split", label: "Modern Split" },
-  { value: "editorial_luxury", label: "Editorial Luxury" },
-  { value: "bold_visual", label: "Bold Visual" },
-  { value: "warm_local", label: "Warm Local" },
-];
-
-const THEME_OPTIONS: Array<{
-  value: WebsitePrototypeData["themeColor"];
-  label: string;
-  swatch: string;
-}> = [
-  { value: "emerald", label: "Emerald", swatch: "bg-emerald-500" },
-  { value: "teal", label: "Teal", swatch: "bg-teal-500" },
-  { value: "blue", label: "Blue", swatch: "bg-blue-500" },
-  { value: "amber", label: "Amber", swatch: "bg-amber-500" },
-  { value: "orange", label: "Orange", swatch: "bg-orange-500" },
-  { value: "rose", label: "Rose", swatch: "bg-rose-500" },
-  { value: "indigo", label: "Indigo", swatch: "bg-indigo-500" },
-  { value: "slate", label: "Slate", swatch: "bg-slate-800" },
-];
-
-function formatDateShort(val: Date | string | null | undefined): string {
-  if (!val) return "";
-  const d = new Date(val);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function toDateInputValue(val: Date | string | null | undefined): string {
-  if (!val) return "";
-  const d = new Date(val);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toISOString().slice(0, 10);
-}
-
-function escapeCsvCell(val: string | number | boolean | null | undefined): string {
-  const str = String(val ?? "");
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
+import {
+  type SearchLog,
+  type FilterMode,
+  type SortMode,
+  type ViewMode,
+  STATUS_LABELS,
+  LAYOUT_OPTIONS,
+  THEME_OPTIONS,
+  getPriorityMeta,
+  formatDateShort,
+  toDateInputValue,
+  escapeCsvCell,
+} from "./dashboard/constants";
+import { PaginationFooter } from "./dashboard/PaginationFooter";
+import { TemplateManagerModal } from "./dashboard/TemplateManagerModal";
 export default function DashboardClient() {
   const router = useRouter();
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -1794,55 +1677,16 @@ export default function DashboardClient() {
           )}
 
           {/* PAGINATION FOOTER */}
-          {!loadingInit && filteredLeads.length > 0 && (
-            <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-              <div className="flex items-center gap-2">
-                <span>
-                  Menampilkan{" "}
-                  <strong className="text-slate-700 tabular-nums">
-                    {(safePage - 1) * pageSize + 1}–
-                    {Math.min(safePage * pageSize, filteredLeads.length)}
-                  </strong>{" "}
-                  dari{" "}
-                  <strong className="text-slate-700 tabular-nums">
-                    {filteredLeads.length}
-                  </strong>{" "}
-                  prospek
-                </span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="ml-2 px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-700 text-xs focus:outline-none"
-                >
-                  <option value={15}>15 / hal</option>
-                  <option value={20}>20 / hal</option>
-                  <option value={50}>50 / hal</option>
-                  <option value={100}>100 / hal</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={safePage <= 1}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium hover:bg-slate-100 disabled:opacity-40 transition"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" /> Prev
-                </button>
-                <span className="px-3 py-1 font-semibold text-slate-700 tabular-nums">
-                  {safePage} / {totalPages}
-                </span>
-                <button
-                  onClick={() =>
-                    setCurrentPage((p) => Math.min(totalPages, p + 1))
-                  }
-                  disabled={safePage >= totalPages}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium hover:bg-slate-100 disabled:opacity-40 transition"
-                >
-                  Next <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
+          {!loadingInit && (
+            <PaginationFooter
+              safePage={safePage}
+              pageSize={pageSize}
+              totalItems={filteredLeads.length}
+              totalPages={totalPages}
+              onPageSizeChange={setPageSize}
+              onPrev={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onNext={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+            />
           )}
         </section>
       </main>
@@ -2031,9 +1875,30 @@ export default function DashboardClient() {
                   <div className="pt-3 mt-1 border-t border-indigo-200/70 space-y-2.5 text-xs">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[10px] font-semibold text-indigo-900 mb-1">
-                          Layout Website
-                        </label>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-[10px] font-semibold text-indigo-900">
+                            Layout Website
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const others = LAYOUT_OPTIONS.filter(
+                                (o) => o.value !== protoDraft.layoutStyle
+                              );
+                              const pick =
+                                others[Math.floor(Math.random() * others.length)];
+                              if (pick) {
+                                setProtoDraft((p) => ({
+                                  ...p,
+                                  layoutStyle: pick.value,
+                                }));
+                              }
+                            }}
+                            className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
+                          >
+                            Acak Desain
+                          </button>
+                        </div>
                         <select
                           value={protoDraft.layoutStyle}
                           onChange={(e) =>
@@ -2314,146 +2179,21 @@ export default function DashboardClient() {
 
       {/* MODAL MANAJEMEN TEMPLATE PROMPT WA */}
       {showTplModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShowTplModal(false)}
-        >
-          <div
-            className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 bg-slate-950 text-white flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-bold flex items-center gap-2">
-                  <Settings2 className="w-4 h-4 text-amber-400" />
-                  Manajemen Template Prompt WA
-                </h2>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  Atur preset gaya bahasa Gemini AI untuk penawaran WhatsApp.
-                </p>
-              </div>
-              <button
-                onClick={() => setShowTplModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-5 overflow-y-auto space-y-5 flex-1">
-              <form
-                onSubmit={handleSaveTemplate}
-                className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    {editingTplId ? (
-                      <>
-                        <Pencil className="w-3.5 h-3.5 text-indigo-600" /> Edit
-                        Template
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-3.5 h-3.5 text-emerald-600" /> Tambah
-                        Template Baru
-                      </>
-                    )}
-                  </p>
-                  {editingTplId && (
-                    <button
-                      type="button"
-                      onClick={resetTplForm}
-                      className="text-[11px] text-slate-500 hover:text-slate-700 underline"
-                    >
-                      Batal edit
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  value={tplTitle}
-                  onChange={(e) => setTplTitle(e.target.value)}
-                  placeholder="Nama preset (mis. Ramah & Santai UMKM)"
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
-                <textarea
-                  rows={3}
-                  value={tplInstruction}
-                  onChange={(e) => setTplInstruction(e.target.value)}
-                  placeholder="Instruksi gaya bahasa untuk Gemini AI..."
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={savingTpl}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition disabled:opacity-50"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    {savingTpl
-                      ? "Menyimpan..."
-                      : editingTplId
-                      ? "Simpan Perubahan"
-                      : "Tambah Template"}
-                  </button>
-                </div>
-              </form>
-
-              <div className="space-y-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Daftar Template ({templates.length})
-                </p>
-                {templates.map((tpl) => (
-                  <div
-                    key={tpl.id}
-                    className="p-3.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition space-y-1.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-slate-900">
-                          {tpl.title}
-                        </span>
-                        {tpl.isDefault && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                            <StarIcon className="w-2.5 h-2.5 fill-amber-500 text-amber-500" />
-                            Default
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {!tpl.isDefault && (
-                          <button
-                            onClick={() => handleSetDefaultTemplate(tpl.id)}
-                            className="px-2 py-1 rounded-md text-[10px] font-semibold bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-800 transition"
-                          >
-                            Jadikan Default
-                          </button>
-                        )}
-                        <button
-                          onClick={() => startEditTemplate(tpl)}
-                          title="Edit"
-                          className="p-1.5 rounded-md text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteTemplate(tpl.id)}
-                          title="Hapus"
-                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">
-                      {tpl.systemInstruction}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
+        <TemplateManagerModal
+          templates={templates}
+          editingTplId={editingTplId}
+          tplTitle={tplTitle}
+          tplInstruction={tplInstruction}
+          savingTpl={savingTpl}
+          onClose={() => setShowTplModal(false)}
+          onSubmit={handleSaveTemplate}
+          onResetForm={resetTplForm}
+          onTitleChange={setTplTitle}
+          onInstructionChange={setTplInstruction}
+          onSetDefault={handleSetDefaultTemplate}
+          onStartEdit={startEditTemplate}
+          onDelete={handleDeleteTemplate}
+        />
       )}
     </div>
   );

@@ -35,7 +35,7 @@ export type LayoutStyle =
   | "modern_split"
   | "editorial_luxury"
   | "bold_visual"
-  | "warm_local";
+  | "warm_local" | "bento_grid" | "swiss_minimal" | "dark_prestige" | "magazine_story";
 
 export interface WebsitePrototypeData {
   themeColor:
