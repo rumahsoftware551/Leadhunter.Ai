@@ -4,8 +4,10 @@ import type { NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Izinkan halaman publik: login, register, API auth, halaman demo prototype klien, dan aset Next.js
+  // Izinkan halaman publik: landing page, pricing, login, register, API auth, demo klien, dan aset Next.js
   if (
+    pathname.startsWith("/welcome") ||
+    pathname.startsWith("/pricing") ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/register") ||
     pathname.startsWith("/api/auth") ||
