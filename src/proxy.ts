@@ -4,13 +4,14 @@ import type { NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Izinkan halaman publik: landing page, pricing, login, register, API auth, demo klien, dan aset Next.js
+  // Izinkan halaman & endpoint publik: landing, pricing, login, register, auth, webhook Midtrans, demo klien
   if (
     pathname.startsWith("/welcome") ||
     pathname.startsWith("/pricing") ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/register") ||
     pathname.startsWith("/api/auth") ||
+    pathname.startsWith("/api/billing/webhook") ||
     pathname.startsWith("/demo") ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico"

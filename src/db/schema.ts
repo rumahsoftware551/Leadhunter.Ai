@@ -184,7 +184,25 @@ export const usageLedger = pgTable(
   })
 );
 
+
+export const subscriptions = pgTable("subscriptions", {
+  id: serial("id").primaryKey(),
+  workspaceId: integer("workspace_id")
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  planCode: varchar("plan_code", { length: 30 }).notNull(),
+  orderId: varchar("order_id", { length: 120 }).notNull().unique(),
+  amount: integer("amount").notNull(),
+  status: varchar("status", { length: 30 }).default("pending").notNull(),
+  snapToken: text("snap_token"),
+  paymentUrl: text("payment_url"),
+  periodEnd: timestamp("period_end"),
+  paidAt: timestamp("paid_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export type User = typeof users.$inferSelect;
+export type Subscription = typeof subscriptions.$inferSelect;
 export type UsageLedger = typeof usageLedger.$inferSelect;
 export type Workspace = typeof workspaces.$inferSelect;
 export type Lead = typeof leads.$inferSelect;
