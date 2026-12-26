@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CreditCard, Settings, ShieldCheck } from "lucide-react";
+import { CreditCard, Settings, ShieldCheck, Wallet } from "lucide-react";
 
 export default function SaasNavButtons() {
   const [role, setRole] = useState<string>("user");
@@ -39,13 +39,22 @@ export default function SaasNavButtons() {
         <span className="hidden md:inline">Pengaturan</span>
       </Link>
       {role === "admin" && (
-        <Link
-          href="/admin"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/40 hover:border-amber-300 transition"
-        >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Admin</span>
-        </Link>
+        <>
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/40 hover:border-amber-300 transition"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Admin</span>
+          </Link>
+          <Link
+            href="/admin/finance"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300 hover:text-emerald-200 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-400/40 hover:border-emerald-300 transition"
+          >
+            <Wallet className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Finance</span>
+          </Link>
+        </>
       )}
     </>
   );
