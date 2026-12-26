@@ -10,6 +10,7 @@ import {
   CreditCard,
   Crown,
   ExternalLink,
+  MessageCircle,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
@@ -135,9 +136,36 @@ export default function BillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleCheckout(planCode: "starter" | "pro" | "agency") {
+  async function handleManualOrder(planCode: "starter" | "pro" | "agency") {
     setError("");
-    setCheckingOut(planCode);
+    setCheckingOut(`manual-${planCode}`);
+    try {
+      const res = await fetch("/api/billing/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Gagal membuat pesanan manual.");
+        return;
+      }
+      await loadBilling();
+      if (data.waConfirmUrl) {
+        window.open(data.waConfirmUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch {
+      setError("Gagal terhubung ke server.");
+    } finally {
+      setCheckingOut(null);
+    }
+  }
+
+  async function handleMidtransCheckout(
+    planCode: "starter" | "pro" | "agency"
+  ) {
+    setError("");
+    setCheckingOut(`midtrans-${planCode}`);
     try {
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
@@ -178,12 +206,14 @@ export default function BillingPage() {
               </span>
             </div>
           </div>
-          <Link
-            href="/settings"
-            className="text-xs font-medium text-slate-300 hover:text-white px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 transition"
-          >
-            Pengaturan & Kuota
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/settings"
+              className="text-xs font-medium text-slate-300 hover:text-white px-3 py-1.5 rounded-lg border border-slate-800 hover:bg-slate-800 transition"
+            >
+              Pengaturan & Kuota
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -201,8 +231,8 @@ export default function BillingPage() {
             </div>
           </div>
           <p className="text-xs text-slate-500">
-            Pembayaran diproses aman via <strong>Midtrans</strong> (QRIS,
-            Virtual Account, & E-Wallet).
+            Saat ini tersedia <strong>Transfer / QRIS Manual</strong> dengan
+            konfirmasi cepat via WhatsApp Admin.
           </p>
         </div>
 
@@ -259,26 +289,45 @@ export default function BillingPage() {
                   ))}
                 </ul>
 
-                <button
-                  onClick={() => handleCheckout(p.code)}
-                  disabled={checkingOut !== null || isCurrent}
-                  className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition disabled:opacity-50 ${
-                    p.highlight
-                      ? "bg-emerald-400 hover:bg-emerald-300 text-slate-950"
-                      : "bg-slate-900 hover:bg-slate-800 text-white"
-                  }`}
-                >
-                  {checkingOut === p.code ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CreditCard className="w-3.5 h-3.5" />
+                <div className="space-y-2">
+                  <button
+                    onClick={() => handleManualOrder(p.code)}
+                    disabled={checkingOut !== null || isCurrent}
+                    className={`w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition disabled:opacity-50 ${
+                      p.highlight
+                        ? "bg-emerald-400 hover:bg-emerald-300 text-slate-950"
+                        : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    }`}
+                  >
+                    {checkingOut === `manual-${p.code}` ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <MessageCircle className="w-3.5 h-3.5" />
+                    )}
+                    {isCurrent
+                      ? "Paket Aktif"
+                      : checkingOut === `manual-${p.code}`
+                      ? "Membuat Pesanan..."
+                      : "Transfer / QRIS Manual (WA)"}
+                  </button>
+
+                  {!isCurrent && (
+                    <button
+                      onClick={() => handleMidtransCheckout(p.code)}
+                      disabled={checkingOut !== null}
+                      className={`w-full inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl text-[11px] font-semibold border transition disabled:opacity-50 ${
+                        p.highlight
+                          ? "border-slate-700 text-slate-300 hover:bg-slate-900"
+                          : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      <CreditCard className="w-3 h-3" />
+                      {checkingOut === `midtrans-${p.code}`
+                        ? "Membuka Midtrans..."
+                        : "Bayar Otomatis (Midtrans)"}
+                    </button>
                   )}
-                  {isCurrent
-                    ? "Paket Aktif"
-                    : checkingOut === p.code
-                    ? "Membuka Midtrans..."
-                    : "Bayar via Midtrans"}
-                </button>
+                </div>
               </div>
             );
           })}
@@ -350,7 +399,7 @@ export default function BillingPage() {
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-800 font-semibold underline"
                             >
-                              Lanjut Bayar <ExternalLink className="w-3 h-3" />
+                              Konfirmasi <ExternalLink className="w-3 h-3" />
                             </a>
                           ) : (
                             <span className="text-slate-400">-</span>
