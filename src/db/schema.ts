@@ -63,6 +63,7 @@ export interface WebsitePrototypeData {
     name: string;
     desc: string;
     priceHint?: string;
+    image?: string;
   }>;
   highlights: string[];
   testimonials?: Array<{

@@ -29,6 +29,7 @@ interface ServiceItem {
   name: string;
   desc: string;
   priceHint?: string;
+  image?: string;
 }
 
 interface TestimonialItem {
@@ -489,6 +490,41 @@ export default function VisualEditorPage() {
                   placeholder="Deskripsi layanan"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white"
                 />
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={s.image || ""}
+                      onChange={(e) => {
+                        const next = [...form.services];
+                        next[idx] = { ...s, image: e.target.value };
+                        setForm({ ...form, services: next });
+                      }}
+                      placeholder="URL Foto Katalog (https://...)"
+                      className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 bg-white"
+                    />
+                    {s.image && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = [...form.services];
+                          next[idx] = { ...s, image: "" };
+                          setForm({ ...form, services: next });
+                        }}
+                        className="px-2.5 py-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold"
+                      >
+                        Hapus Foto
+                      </button>
+                    )}
+                  </div>
+                  {s.image && (
+                    <img
+                      src={s.image}
+                      alt={s.name || "Foto layanan"}
+                      className="h-24 w-32 rounded-lg border border-slate-200 object-cover"
+                    />
+                  )}
+                </div>
               </div>
             ))}
           </div>

@@ -44,7 +44,7 @@ function buildStandaloneHtml(params: {
   const mapsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${businessName} ${address}`)}`;
 
   const servicesHtml = (data.services || [])
-    .map((s) => `<div class="card"><h3>${esc(s.name)}</h3><p>${esc(s.desc)}</p>${s.priceHint ? `<div class="price">${esc(s.priceHint)}</div>` : ""}</div>`)
+    .map((s) => `<div class="card">${s.image ? `<img src="${esc(s.image)}" alt="${esc(s.name)}" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;margin-bottom:14px;" />` : ""}<h3>${esc(s.name)}</h3><p>${esc(s.desc)}</p>${s.priceHint ? `<div class="price">${esc(s.priceHint)}</div>` : ""}</div>`)
     .join("");
   const highlightsHtml = (data.highlights || [])
     .map((h) => `<li><span class="dot">&#10003;</span><span>${esc(h)}</span></li>`)
