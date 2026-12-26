@@ -1,5 +1,6 @@
 "use client";
 
+import SaasNavButtons from "@/components/SaasNavButtons";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -784,6 +785,7 @@ export default function DashboardClient() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <SaasNavButtons />
             <button
               onClick={() => setShowTplModal(true)}
               className="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:text-white px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-600 transition"

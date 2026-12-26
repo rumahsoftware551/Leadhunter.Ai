@@ -334,9 +334,12 @@ export default function SettingsPage() {
                     <p className="font-bold text-slate-800">Butuh kuota lebih?</p>
                     <p className="text-slate-500">Upgrade paket kapan saja.</p>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                    <MessageCircle className="w-3 h-3" /> Segera Hadir
-                  </span>
+                  <Link
+                    href="/billing"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded-lg transition shrink-0"
+                  >
+                    Upgrade Paket
+                  </Link>
                 </div>
               </div>
             </div>
