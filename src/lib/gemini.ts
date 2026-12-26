@@ -87,10 +87,44 @@ export async function generateWhatsAppPitch(params: {
   lead: Lead;
   systemInstruction: string;
   demoUrl?: string | null;
+  agencyName?: string | null;
+  websitePricing?: {
+    priceLanding?: number | null;
+    priceCompany?: number | null;
+    priceCustom?: number | null;
+    pricingNote?: string | null;
+  } | null;
 }): Promise<string> {
-  const { lead, systemInstruction, demoUrl } = params;
+  const { lead, systemInstruction, demoUrl, websitePricing } = params;
   const agencyName =
-    process.env.NEXT_PUBLIC_AGENCY_NAME || "Rumah Software & Network (RSN)";
+    (params.agencyName && params.agencyName.trim()) ||
+    process.env.NEXT_PUBLIC_AGENCY_NAME ||
+    "Rumah Software & Network (RSN)";
+
+  const fmtRp = (v?: number | null) =>
+    typeof v === "number" && v > 0
+      ? `Rp ${v.toLocaleString("id-ID")}`
+      : null;
+
+  const pricingLines = [
+    fmtRp(websitePricing?.priceLanding)
+      ? `  * Landing Page / One-Page: ${fmtRp(websitePricing?.priceLanding)}`
+      : null,
+    fmtRp(websitePricing?.priceCompany)
+      ? `  * Website Bisnis / Company Profile: ${fmtRp(websitePricing?.priceCompany)}`
+      : null,
+    fmtRp(websitePricing?.priceCustom)
+      ? `  * Website Custom / Toko Online: ${fmtRp(websitePricing?.priceCustom)}`
+      : null,
+    websitePricing?.pricingNote?.trim()
+      ? `  * Catatan Promo / DP / Garansi: ${websitePricing.pricingNote.trim()}`
+      : null,
+  ].filter(Boolean);
+
+  const pricingBlock =
+    pricingLines.length > 0
+      ? `- Daftar Harga Jual Website Agensi (gunakan secara natural jika relevan, jangan memaksa):\n${pricingLines.join("\n")}`
+      : "- Daftar Harga Jual Website: Belum ditentukan (tawarkan konsultasi biaya gratis)";
 
   const userPrompt = `
 Buat pesan penawaran WhatsApp untuk target pemilik bisnis berikut:
@@ -100,6 +134,7 @@ Buat pesan penawaran WhatsApp untuk target pemilik bisnis berikut:
 - Rating Google Maps: ${lead.rating ?? "Belum ada"} (${lead.reviewCount} ulasan)
 - Status Website Saat Ini: ${lead.websiteUrl ? `Sudah ada (${lead.websiteUrl})` : "Belum memiliki website resmi"}
 - Nama Agensi Pengirim: ${agencyName}
+${pricingBlock}
 ${demoUrl ? `- Link Demo Prototype Website Khusus Mereka (WAJIB DISISIPKAN PERSIS): ${demoUrl}` : "- Link Demo Prototype: Belum dibuat"}
 
 Aturan format:

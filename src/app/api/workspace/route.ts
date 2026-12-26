@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { workspaces } from "@/db/schema";
@@ -11,6 +11,13 @@ import {
 } from "@/lib/quota";
 
 export const dynamic = "force-dynamic";
+
+function parsePrice(val: unknown): number | undefined {
+  if (val === undefined || val === null || val === "") return undefined;
+  const num = Number(String(val).replace(/[^\d]/g, ""));
+  if (!Number.isFinite(num) || num < 0) return undefined;
+  return Math.round(num);
+}
 
 export async function GET() {
   try {
@@ -53,7 +60,7 @@ export async function GET() {
         };
       }
     } catch {
-      // Aman jika tabel usage_ledger belum di-push
+      // Aman jika tabel usage_ledger belum siap
     }
 
     return NextResponse.json({
@@ -69,6 +76,10 @@ export async function GET() {
         agencyName: ws.agencyName || "",
         agencyWa: ws.agencyWa || "",
         plan: ws.plan,
+        priceLanding: ws.priceLanding ?? 750000,
+        priceCompany: ws.priceCompany ?? 1500000,
+        priceCustom: ws.priceCustom ?? 3000000,
+        pricingNote: ws.pricingNote || "",
       },
       usage,
       limits,
@@ -92,6 +103,10 @@ export async function PATCH(req: NextRequest) {
       name?: string;
       agencyName?: string;
       agencyWa?: string;
+      priceLanding?: number | string;
+      priceCompany?: number | string;
+      priceCustom?: number | string;
+      pricingNote?: string;
     };
 
     const updatePayload: Partial<typeof workspaces.$inferInsert> = {};
@@ -104,6 +119,15 @@ export async function PATCH(req: NextRequest) {
     if (typeof body.agencyWa === "string") {
       const cleaned = body.agencyWa.replace(/[^\d]/g, "");
       updatePayload.agencyWa = cleaned ? cleaned.slice(0, 30) : null;
+    }
+    const pLanding = parsePrice(body.priceLanding);
+    if (pLanding !== undefined) updatePayload.priceLanding = pLanding;
+    const pCompany = parsePrice(body.priceCompany);
+    if (pCompany !== undefined) updatePayload.priceCompany = pCompany;
+    const pCustom = parsePrice(body.priceCustom);
+    if (pCustom !== undefined) updatePayload.priceCustom = pCustom;
+    if (typeof body.pricingNote === "string") {
+      updatePayload.pricingNote = body.pricingNote.trim().slice(0, 500) || null;
     }
 
     if (Object.keys(updatePayload).length === 0) {
@@ -136,6 +160,10 @@ export async function PATCH(req: NextRequest) {
         agencyName: updated.agencyName || "",
         agencyWa: updated.agencyWa || "",
         plan: updated.plan,
+        priceLanding: updated.priceLanding ?? 750000,
+        priceCompany: updated.priceCompany ?? 1500000,
+        priceCustom: updated.priceCustom ?? 3000000,
+        pricingNote: updated.pricingNote || "",
       },
     });
   } catch (err) {

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -10,10 +10,10 @@ import {
   CheckCircle2,
   Crown,
   Gauge,
-  MessageCircle,
   Phone,
   Save,
   Sparkles,
+  Tag,
 } from "lucide-react";
 
 interface WorkspaceData {
@@ -23,6 +23,10 @@ interface WorkspaceData {
   agencyName: string;
   agencyWa: string;
   plan: string;
+  priceLanding: number;
+  priceCompany: number;
+  priceCustom: number;
+  pricingNote: string;
 }
 
 interface UsageData {
@@ -97,6 +101,10 @@ export default function SettingsPage() {
   const [name, setName] = useState("");
   const [agencyName, setAgencyName] = useState("");
   const [agencyWa, setAgencyWa] = useState("");
+  const [priceLanding, setPriceLanding] = useState("750000");
+  const [priceCompany, setPriceCompany] = useState("1500000");
+  const [priceCustom, setPriceCustom] = useState("3000000");
+  const [pricingNote, setPricingNote] = useState("");
 
   useEffect(() => {
     async function load() {
@@ -115,6 +123,10 @@ export default function SettingsPage() {
           setName(data.workspace.name || "");
           setAgencyName(data.workspace.agencyName || "");
           setAgencyWa(data.workspace.agencyWa || "");
+          setPriceLanding(String(data.workspace.priceLanding ?? 750000));
+          setPriceCompany(String(data.workspace.priceCompany ?? 1500000));
+          setPriceCustom(String(data.workspace.priceCustom ?? 3000000));
+          setPricingNote(data.workspace.pricingNote || "");
         }
       } catch {
         setToast({ type: "err", text: "Gagal memuat pengaturan workspace." });
@@ -133,15 +145,29 @@ export default function SettingsPage() {
       const res = await fetch("/api/workspace", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, agencyName, agencyWa }),
+        body: JSON.stringify({
+          name,
+          agencyName,
+          agencyWa,
+          priceLanding: Number(priceLanding) || 0,
+          priceCompany: Number(priceCompany) || 0,
+          priceCustom: Number(priceCustom) || 0,
+          pricingNote,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setToast({ type: "err", text: data.error || "Gagal menyimpan." });
-      } else {
-        setWorkspace(data.workspace);
-        setToast({ type: "ok", text: "Pengaturan workspace berhasil disimpan." });
+        setToast({
+          type: "err",
+          text: data.error || "Gagal menyimpan pengaturan.",
+        });
+        return;
       }
+      setWorkspace(data.workspace);
+      setToast({
+        type: "ok",
+        text: "Branding & harga jual website berhasil disimpan (langsung dipakai oleh AI).",
+      });
     } catch {
       setToast({ type: "err", text: "Gagal terhubung ke server." });
     } finally {
@@ -168,21 +194,27 @@ export default function SettingsPage() {
               </span>
             </div>
           </div>
-          {userEmail && (
-            <span className="hidden sm:inline text-xs text-slate-400 truncate max-w-[220px]">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/billing"
+              className="text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 px-3 py-1.5 rounded-lg transition"
+            >
+              Billing
+            </Link>
+            <span className="hidden sm:inline text-xs text-slate-400">
               {userEmail}
             </span>
-          )}
+          </div>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
         {toast && (
           <div
-            className={`flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-medium border ${
+            className={`mb-5 flex items-center gap-2.5 px-4 py-3 rounded-xl text-xs font-medium border ${
               toast.type === "ok"
-                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                : "bg-rose-50 border-rose-200 text-rose-800"
+                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                : "bg-rose-50 text-rose-800 border-rose-200"
             }`}
           >
             {toast.type === "ok" ? (
@@ -195,111 +227,184 @@ export default function SettingsPage() {
         )}
 
         {loading ? (
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="h-72 rounded-2xl bg-white border border-slate-200 animate-pulse" />
-            <div className="h-72 rounded-2xl bg-white border border-slate-200 animate-pulse" />
+          <div className="bg-white rounded-2xl border border-slate-200 p-8 text-sm text-slate-500">
+            Memuat data workspace...
           </div>
         ) : (
-          <div className="grid md:grid-cols-5 gap-6">
-            {/* Branding Form */}
+          <div className="grid lg:grid-cols-5 gap-6">
+            {/* Form White-Label + Harga Jual Website */}
             <form
               onSubmit={handleSave}
-              className="md:col-span-3 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
+              className="lg:col-span-3 space-y-6"
             >
-              <div>
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-emerald-600" />
-                  Branding White-Label
-                </h2>
-                <p className="text-xs text-slate-500 mt-1">
-                  Identitas ini digunakan pada workspace Anda dan siap dipakai
-                  untuk watermark serta tombol aktivasi WhatsApp demo klien.
-                </p>
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+                <div>
+                  <h1 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-emerald-600" />
+                    Branding White-Label
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Identitas ini digunakan pada workspace Anda dan otomatis
+                    dipakai oleh AI saat menulis draf penawaran WhatsApp.
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Nama Workspace
+                    </label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Nama Agensi / Brand
+                    </label>
+                    <input
+                      type="text"
+                      value={agencyName}
+                      onChange={(e) => setAgencyName(e.target.value)}
+                      placeholder="Contoh: Bintang Digital Agency"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Nomor WhatsApp Agensi (format 628...)
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={agencyWa}
+                        onChange={(e) => setAgencyWa(e.target.value)}
+                        placeholder="6281234567890"
+                        className="w-full pl-9 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {workspace && (
+                  <p className="text-[11px] text-slate-400">
+                    Slug workspace:{" "}
+                    <code className="text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                      {workspace.slug}
+                    </code>
+                  </p>
+                )}
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Nama Workspace
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-                />
-              </div>
+              {/* Harga Jual Website (Terhubung ke AI) */}
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Tag className="w-4 h-4 text-emerald-600" />
+                    Harga Jual Website (Terhubung ke AI)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Atur tarif jual jasa pembuatan website Anda. AI otomatis
+                    menyesuaikan isi penawaran WhatsApp dengan harga dan promo
+                    di bawah ini.
+                  </p>
+                </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Nama Agensi / Brand
-                </label>
-                <input
-                  type="text"
-                  value={agencyName}
-                  onChange={(e) => setAgencyName(e.target.value)}
-                  placeholder="Contoh: Rumah Software & Network"
-                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-                />
-              </div>
+                <div className="grid sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Landing Page (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={50000}
+                      value={priceLanding}
+                      onChange={(e) => setPriceLanding(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Web Bisnis / Profil (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={50000}
+                      value={priceCompany}
+                      onChange={(e) => setPriceCompany(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Custom / Toko Online (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={50000}
+                      value={priceCustom}
+                      onChange={(e) => setPriceCustom(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 tabular-nums"
+                    />
+                  </div>
+                </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Nomor WhatsApp Agensi (format 628...)
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={agencyWa}
-                    onChange={(e) => setAgencyWa(e.target.value)}
-                    placeholder="6281234567890"
-                    className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Catatan Promo / Bonus / DP (dipakai AI)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={pricingNote}
+                    onChange={(e) => setPricingNote(e.target.value)}
+                    placeholder="Contoh: Sudah termasuk domain .com & hosting tahun pertama, DP 50%, gratis revisi 2x."
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
-              </div>
 
-              {workspace?.slug && (
-                <div className="pt-1 text-[11px] text-slate-500">
-                  Slug workspace:{" "}
-                  <code className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                    {workspace.slug}
-                  </code>
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition disabled:opacity-60"
+                  >
+                    <Save className="w-4 h-4" />
+                    {saving ? "Menyimpan..." : "Simpan Pengaturan"}
+                  </button>
                 </div>
-              )}
-
-              <div className="pt-2 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition disabled:opacity-60"
-                >
-                  <Save className="w-4 h-4" />
-                  {saving ? "Menyimpan..." : "Simpan Pengaturan"}
-                </button>
               </div>
             </form>
 
-            {/* Plan & Quota Card */}
-            <div className="md:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
-              <div className="flex items-start justify-between gap-2">
+            {/* Kuota & Paket */}
+            <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5 h-fit">
+              <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Gauge className="w-4 h-4 text-indigo-600" />
+                    <Gauge className="w-4 h-4 text-sky-600" />
                     Kuota Bulan Ini
                   </h2>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500 mt-1">
                     Periode {usage?.monthKey || "-"}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                   <Crown className="w-3 h-3" />
                   {limits?.label || workspace?.plan || "Free"}
                 </span>
               </div>
 
               {usage && limits && (
-                <div className="space-y-4">
+                <div className="space-y-4 pt-1">
                   <QuotaBar
                     label="Prospek Google Maps"
                     used={usage.leadsFetched}
@@ -310,28 +415,30 @@ export default function SettingsPage() {
                     label="Prototype Web AI"
                     used={usage.aiWebCount}
                     limit={limits.aiWebPerMonth}
-                    accent="bg-indigo-500"
+                    accent="bg-sky-500"
                   />
                   <QuotaBar
                     label="Draf Pesan WA AI"
                     used={usage.aiWaCount}
                     limit={limits.aiWaPerMonth}
-                    accent="bg-teal-500"
+                    accent="bg-indigo-500"
                   />
                 </div>
               )}
 
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Gambar Cloudflare AI yang berhasil dibuat bulan ini:{" "}
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <p className="text-[11px] text-slate-500">
+                  Gambar Cloudflare AI bulan ini:{" "}
                   <strong className="text-slate-800">
-                    {usage?.imagesGen || 0} gambar
+                    {usage?.imagesGen ?? 0} gambar
                   </strong>
                   .
                 </p>
                 <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-between gap-2">
                   <div className="text-[11px]">
-                    <p className="font-bold text-slate-800">Butuh kuota lebih?</p>
+                    <p className="font-bold text-slate-800">
+                      Butuh kuota lebih?
+                    </p>
                     <p className="text-slate-500">Upgrade paket kapan saja.</p>
                   </div>
                   <Link

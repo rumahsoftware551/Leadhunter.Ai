@@ -99,6 +99,10 @@ export const workspaces = pgTable("workspaces", {
   agencyName: varchar("agency_name", { length: 150 }),
   agencyWa: varchar("agency_wa", { length: 30 }),
   plan: varchar("plan", { length: 30 }).default("free").notNull(),
+  priceLanding: integer("price_landing").default(750000).notNull(),
+  priceCompany: integer("price_company").default(1500000).notNull(),
+  priceCustom: integer("price_custom").default(3000000).notNull(),
+  pricingNote: text("pricing_note"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
