@@ -187,6 +187,12 @@ export default function ExportsPage() {
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Link
+                      href={`/exports/${lead.id}/edit`}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 hover:text-slate-950 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 transition"
+                    >
+                      Edit
+                    </Link>
+                    <Link
                       href={`/demo/${lead.prototypeSlug}`}
                       target="_blank"
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition"
