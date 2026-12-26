@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CreditCard, Settings, ShieldCheck, Wallet } from "lucide-react";
+import {
+  CreditCard,
+  FileCode2,
+  Settings,
+  ShieldCheck,
+  Wallet,
+} from "lucide-react";
 
 export default function SaasNavButtons() {
   const [role, setRole] = useState<string>("user");
@@ -24,6 +30,13 @@ export default function SaasNavButtons() {
 
   return (
     <>
+      <Link
+        href="/exports"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 hover:text-white px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 hover:border-slate-600 transition"
+      >
+        <FileCode2 className="w-3.5 h-3.5 text-emerald-400" />
+        <span className="hidden lg:inline">Export Web</span>
+      </Link>
       <Link
         href="/billing"
         className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 px-3 py-1.5 rounded-lg transition"
